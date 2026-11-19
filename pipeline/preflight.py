@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from pipeline.config import Config, load_config
+from pipeline.job import utf8_stdout
 
 SET_PATH = "set the path in config.json"
 
@@ -55,7 +56,14 @@ def _check_asset_library(config: Config) -> CheckResult:
 
 
 def _check_disk_space(config: Config) -> CheckResult:
-    free_gb = shutil.disk_usage(config.jobs_dir).free / 2**30
+    # The jobs folder may not exist yet; measure the drive it will be created on.
+    folder = config.jobs_dir
+    while not folder.exists() and folder != folder.parent:
+        folder = folder.parent
+    try:
+        free_gb = shutil.disk_usage(folder).free / 2**30
+    except OSError:
+        return CheckResult("disk_space", False, f"cannot reach {config.jobs_dir}", SET_PATH)
     detail = f"{free_gb:.1f} GB free, {config.min_free_gb:.1f} GB needed"
     return _result("disk_space", free_gb >= config.min_free_gb, detail, "free up space on the jobs drive")
 
@@ -80,10 +88,16 @@ def run_checks(config: Config) -> list[CheckResult]:
 
 
 def main(argv: list[str]) -> int:
+    utf8_stdout()
     if len(argv) != 1:
         print("usage: python -m pipeline.preflight config.json")
         return 2
-    results = run_checks(load_config(Path(argv[0])))
+    try:
+        config = load_config(Path(argv[0]))
+    except ValueError as error:
+        print(error)
+        return 2
+    results = run_checks(config)
     for r in results:
         print(f"OK    {r.name}  {r.detail}" if r.ok else f"FAIL  {r.name}  {r.detail} -> {r.fix}")
     return 0 if all(r.ok for r in results) else 1

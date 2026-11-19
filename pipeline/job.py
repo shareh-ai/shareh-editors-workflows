@@ -1,6 +1,7 @@
 """The job folder: one per video, holding every file the pipeline's steps share."""
 
 import json
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -53,3 +54,9 @@ def write_json(path: Path, data: object) -> None:
 
 def read_json(path: Path) -> object:
     return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def utf8_stdout() -> None:
+    """Make printing Arabic paths safe when another program captures the output on Windows."""
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")

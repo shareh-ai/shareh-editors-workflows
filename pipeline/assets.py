@@ -3,7 +3,7 @@
 import sys
 from pathlib import Path
 
-from pipeline.job import read_json, write_json
+from pipeline.job import read_json, utf8_stdout, write_json
 
 KINDS = {
     ".mogrt": "mogrt",
@@ -15,11 +15,15 @@ KINDS = {
 }
 
 
+def _is_catalog_row(row: object) -> bool:
+    return isinstance(row, dict) and isinstance(row.get("id"), str)
+
+
 def scan_library(root: Path, previous: list[dict] | None = None) -> list[dict]:
     root = Path(root)
     if not root.is_dir():
         raise FileNotFoundError(f"cannot reach the asset library at {root}")
-    notes = {asset["id"]: asset.get("use_when", "") for asset in previous or []}
+    notes = {row["id"]: row.get("use_when", "") for row in previous or [] if _is_catalog_row(row)}
     catalog = []
     for path in root.rglob("*"):
         kind = KINDS.get(path.suffix.lower())
@@ -32,16 +36,27 @@ def scan_library(root: Path, previous: list[dict] | None = None) -> list[dict]:
 
 
 def main(argv: list[str]) -> int:
+    utf8_stdout()
     if len(argv) != 2:
         print("usage: python -m pipeline.assets <library_root> <out_json>")
         return 2
     root, out = Path(argv[0]), Path(argv[1])
-    previous = read_json(out) if out.is_file() else None
+    previous = None
+    if out.is_file():
+        # The existing file may hold hand-written notes; never overwrite one we cannot read.
+        try:
+            previous = read_json(out)
+        except ValueError:
+            previous = None
+        if not isinstance(previous, list) or not all(_is_catalog_row(row) for row in previous):
+            print(f"{out} is not an asset catalog; move it away or pick another output file")
+            return 1
     try:
         catalog = scan_library(root, previous)
     except FileNotFoundError as error:
         print(error)
         return 1
+    out.parent.mkdir(parents=True, exist_ok=True)
     write_json(out, catalog)
     print(f"{len(catalog)} assets written to {out}")
     return 0
