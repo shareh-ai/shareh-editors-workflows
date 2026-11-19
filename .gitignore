@@ -1,0 +1,11 @@
+jobs/
+__pycache__/
+.venv/
+.superpowers/
+.pytest_cache/
+*.egg-info/
+config.json
+*.mp4
+*.mov
+*.wav
+*.prproj
