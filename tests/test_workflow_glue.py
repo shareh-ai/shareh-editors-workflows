@@ -83,20 +83,20 @@ def test_check_explains_a_missing_file(tmp_path, capsys):
 
 def test_overlay_marks_manual_and_failed_edits_as_not_done():
     build = {"steps": [{"n": 1, "action": "place_mogrt", "entry_ids": ["g1"]}],
-             "manual": [{"entry_id": "l1", "reason": "looks are applied by hand: apply X"}]}
+             "manual": [{"entry_id": "l1", "label": "Look: course", "start_s": 0.0, "end_s": 600.0, "reason": "apply X"}]}
     result = {"steps": [{"n": 1, "ok": False, "note": "track is locked"}]}
     plan = {"entries": GRAPHICS + COLOUR, "comments": {}}
     overlay = overlay_build(plan, build, result, None)
     assert overlay == {"c1": {"verdict": "not_done", "note": "could not be written into the timeline: track is locked"},
-                       "c2": {"verdict": "not_done", "note": "looks are applied by hand: apply X"}}
+                       "c2": {"verdict": "marker", "note": "apply X"}}
 
 
 def test_overlay_keeps_the_reviewer_note_next_to_the_build_note():
-    build = {"steps": [], "manual": [{"entry_id": "l1", "reason": "looks are applied by hand"}]}
+    build = {"steps": [], "manual": [{"entry_id": "l1", "label": "Look: course", "start_s": 0.0, "end_s": 600.0, "reason": "apply X"}]}
     plan = {"entries": COLOUR, "comments": {}}
     overlay = overlay_build(plan, build, None, {"c2": {"verdict": "check", "note": "grade looks warm"},
                                                 "c9": {"verdict": "check", "note": "kept"}})
-    assert overlay["c2"] == {"verdict": "not_done", "note": "looks are applied by hand. grade looks warm"}
+    assert overlay["c2"] == {"verdict": "marker", "note": "apply X. grade looks warm"}
     assert overlay["c9"] == {"verdict": "check", "note": "kept"}
 
 
@@ -111,13 +111,13 @@ def test_report_main_puts_unbuilt_edits_under_left_for_you(tmp_path):
     plan_module.main(["merge", str(job.root)])
     write_json(job.root / "build.json", {
         "steps": [{"n": 1, "action": "place_mogrt", "entry_ids": ["g1"]}],
-        "manual": [{"entry_id": "l1", "reason": "looks are applied by hand: apply D:/lib/luts/course.cube"}]})
+        "manual": [{"entry_id": "l1", "label": "Look: course", "start_s": 0.0, "end_s": 600.0, "reason": "apply D:/lib/luts/course.cube"}]})
     write_json(job.root / "build-result.json", {"steps": [{"n": 1, "ok": True, "note": ""}]})
     assert report_module.main([str(job.root)]) == 0
     text = job.report.read_text(encoding="utf-8")
     assert text.index("## Done\n") < text.index("lower third") < text.index("## Done, please check")
     assert text.index("## Left for you") < text.index("apply the course look")
-    assert "looks are applied by hand" in text
+    assert "marker on the timeline: apply D:/lib/luts/course.cube" in text
     assert "2 comments: 1 done, 0 to check, 1 left for you" in text
 
 

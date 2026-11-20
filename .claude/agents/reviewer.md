@@ -16,7 +16,7 @@ Read `docs/plan-format.md` first. Then read, in the job folder: `comments.json`,
    - right moment? Check against `transcript.json`: does a cut land between words, does a title start with the sentence it belongs to?
    - does it collide with another edit on the same stretch?
 3. Check what was really written. `build.json` lists the steps and which entry each belongs to; `build-result.json` says whether each step was written. `result-timeline.json` is the new timeline read back from the file: confirm the cut is there (the clips around it end and start where they should) and that each placed image, shot or sound is on a new track at its time.
-4. Entries listed under `manual` in `build.json` are markers for the editor, not edits. Check the marker says the right thing: the right template, text spelled exactly, the right LUT, the right stretch. Give these `ok` only if the instruction is right; the report already tells the editor they are left to do.
+4. Entries listed under `manual` in `build.json` are markers for the editor, not edits, and the report already lists them under "Left for you". Do not mark them `not_done` for being markers. Judge only whether the marker's instruction is right: the right template, text spelled exactly, the right LUT, the right stretch. `ok` if it is; `check` or `not_done` only if the instruction itself is wrong or doubtful.
 5. Compare against the style profile where it gives a number or rule: how long titles stay, sound levels, where graphics sit.
 
 You have no picture to look at: nothing has been rendered. Say so in your reply. Your verdicts rest on the plan and the written timeline, not on how it looks.
@@ -34,6 +34,8 @@ You have no picture to look at: nothing has been rendered. Say so in your reply.
 - `ok`: it does what was asked.
 - `check`: probably right, but the editor should look. Say exactly what to look at.
 - `not_done`: it does not do what was asked. Say what is wrong.
+
+Keep each note to one or two short sentences: what to look at and where. The editor reads these in a list. Do not repeat what the plan's note already says.
 
 Do not soften a verdict. An editor who trusts an `ok` that should have been a `check` loses more time than one who checks something that was fine.
 

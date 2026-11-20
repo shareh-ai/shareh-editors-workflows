@@ -344,15 +344,110 @@ def apply_build(xml_in: Path, build: dict, xml_out: Path, probe=probe_duration) 
     return {"saved_as": str(xml_out), "steps": results}
 
 
+# ------------------------------------------------------------------ a starting timeline
+
+def new_timeline(video: str, xml_out: Path, name: str, fps: float, duration_s: float,
+                 width: int, height: int, audio_channels: int = 2) -> None:
+    """A timeline holding one whole video, uncut. For trying the pipeline without a first cut."""
+    frames = round(duration_s * fps)
+    root = ET.Element("xmeml", {"version": "4"})
+    sequence = ET.SubElement(root, "sequence", {"id": "sequence-1"})
+    ET.SubElement(sequence, "name").text = name
+    ET.SubElement(sequence, "duration").text = str(frames)
+
+    def rate(parent: ET.Element) -> None:
+        node = ET.SubElement(parent, "rate")
+        ET.SubElement(node, "timebase").text = str(round(fps))
+        ET.SubElement(node, "ntsc").text = "FALSE"
+
+    rate(sequence)
+    media = ET.SubElement(sequence, "media")
+    video_section = ET.SubElement(media, "video")
+    characteristics = ET.SubElement(ET.SubElement(video_section, "format"), "samplecharacteristics")
+    rate(characteristics)
+    ET.SubElement(characteristics, "width").text = str(width)
+    ET.SubElement(characteristics, "height").text = str(height)
+    audio_section = ET.SubElement(media, "audio")
+
+    ids = ["clipitem-1"] + [f"clipitem-{n + 2}" for n in range(audio_channels)]
+
+    def clip(track: ET.Element, clip_id: str, channel: int | None) -> None:
+        item = ET.SubElement(track, "clipitem", {"id": clip_id})
+        ET.SubElement(item, "name").text = Path(str(video).replace("\\", "/")).name
+        ET.SubElement(item, "enabled").text = "TRUE"
+        ET.SubElement(item, "duration").text = str(frames)
+        rate(item)
+        for tag, value in (("start", 0), ("end", frames), ("in", 0), ("out", frames)):
+            ET.SubElement(item, tag).text = str(value)
+        if channel is None:
+            file = ET.SubElement(item, "file", {"id": "file-1"})
+            ET.SubElement(file, "name").text = Path(str(video).replace("\\", "/")).name
+            ET.SubElement(file, "pathurl").text = encode_pathurl(video)
+            rate(file)
+            ET.SubElement(file, "duration").text = str(frames)
+            file_media = ET.SubElement(file, "media")
+            file_characteristics = ET.SubElement(ET.SubElement(file_media, "video"), "samplecharacteristics")
+            ET.SubElement(file_characteristics, "width").text = str(width)
+            ET.SubElement(file_characteristics, "height").text = str(height)
+            if audio_channels:
+                ET.SubElement(ET.SubElement(file_media, "audio"), "channelcount").text = str(audio_channels)
+        else:
+            ET.SubElement(item, "file", {"id": "file-1"})
+            source = ET.SubElement(item, "sourcetrack")
+            ET.SubElement(source, "mediatype").text = "audio"
+            ET.SubElement(source, "trackindex").text = str(channel)
+        for index, linked in enumerate(ids):
+            link = ET.SubElement(item, "link")
+            ET.SubElement(link, "linkclipref").text = linked
+            ET.SubElement(link, "mediatype").text = "video" if index == 0 else "audio"
+            ET.SubElement(link, "trackindex").text = str(1 if index == 0 else index)
+
+    clip(ET.SubElement(video_section, "track"), ids[0], None)
+    for channel in range(1, audio_channels + 1):
+        clip(ET.SubElement(audio_section, "track"), ids[channel], channel)
+
+    xml_out = Path(xml_out)
+    xml_out.parent.mkdir(parents=True, exist_ok=True)
+    xml_out.write_text(HEADER + ET.tostring(root, encoding="unicode") + "\n", encoding="utf-8")
+
+
+def probe_video(path: str) -> dict:
+    """Frame rate, size, length and audio channels of a video, by ffprobe."""
+    done = subprocess.run(["ffprobe", "-v", "error", "-show_entries",
+                           "format=duration:stream=codec_type,width,height,avg_frame_rate,channels",
+                           "-of", "json", str(path)], capture_output=True, text=True)
+    if done.returncode != 0:
+        raise ValueError(f"cannot read {path} as a video")
+    import json
+    info = json.loads(done.stdout)
+    video = next((s for s in info.get("streams", []) if s.get("codec_type") == "video"), None)
+    audio = next((s for s in info.get("streams", []) if s.get("codec_type") == "audio"), None)
+    if video is None:
+        raise ValueError(f"{path} has no picture")
+    top, _, bottom = video["avg_frame_rate"].partition("/")
+    return {"fps": float(top) / float(bottom or 1), "width": int(video["width"]), "height": int(video["height"]),
+            "duration_s": float(info["format"]["duration"]), "audio_channels": int(audio["channels"]) if audio else 0}
+
+
 # ------------------------------------------------------------------ command line
 
 def main(argv: list[str]) -> int:
     """read <job> <first cut xml>: keep a copy in the job and write timeline.json.
     apply <job>: write '<job name> - Claude.xml' from build.json."""
     utf8_stdout()
+    if len(argv) == 3 and argv[0] == "new":
+        try:
+            info = probe_video(argv[1])
+            new_timeline(argv[1], Path(argv[2]), Path(argv[1]).stem, **info)
+        except (ValueError, OSError, KeyError) as error:
+            print(f"cannot make a timeline: {error}")
+            return 1
+        print(f"timeline of the whole video written to {argv[2]} ({info['duration_s']:.1f}s at {info['fps']:g} fps)")
+        return 0
     if not ((len(argv) == 3 and argv[0] == "read") or (len(argv) == 2 and argv[0] == "apply")):
         print("usage: python -m pipeline.xmeml read <job_root> <first_cut.xml>\n"
-              "       python -m pipeline.xmeml apply <job_root>")
+              "       python -m pipeline.xmeml apply <job_root>\n"
+              "       python -m pipeline.xmeml new <video> <out.xml>")
         return 2
     try:
         job = open_job(Path(argv[1]))

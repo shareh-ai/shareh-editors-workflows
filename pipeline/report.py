@@ -45,6 +45,8 @@ def _classify(comment: dict, entries: list[dict], record: dict | None, verdict: 
     if status == "planned" and entries:
         actions = "; ".join(_action(entry) for entry in entries)
         body = _sentence(f"{actions}.", f"Note: {note}" if note else "", reviewer)
+        if (verdict or {}).get("verdict") == "marker":
+            return "left", _sentence("marker on the timeline:", reviewer_note)
         if (verdict or {}).get("verdict") == "not_done":
             return "left", _sentence("not done.", reviewer_note, f"Planned: {actions}.")
         needs_check = any(entry.get("confidence") == "check" for entry in entries)
@@ -59,10 +61,12 @@ def _classify(comment: dict, entries: list[dict], record: dict | None, verdict: 
 def overlay_build(plan: dict, build: dict | None, build_result: dict | None, review: dict | None) -> dict:
     """Fold what Premiere could not do into the reviewer's verdicts, so no unbuilt edit reads as done."""
     owner = {entry["id"]: entry["comment_id"] for entry in plan.get("entries", [])}
-    problems: dict[str, list[str]] = {}
+    failures: dict[str, list[str]] = {}
+    markers: dict[str, list[str]] = {}
     if build is not None:
         for item in build.get("manual", []):
-            problems.setdefault(owner.get(item["entry_id"]), []).append(item["reason"])
+            target = markers if item.get("label") else failures
+            target.setdefault(owner.get(item["entry_id"]), []).append(item["reason"])
         if build_result is not None:
             results = {step.get("n"): step for step in build_result.get("steps", []) if isinstance(step, dict)}
             for step in build.get("steps", []):
@@ -71,15 +75,19 @@ def overlay_build(plan: dict, build: dict | None, build_result: dict | None, rev
                     continue
                 note = (result or {}).get("note") or "no result was recorded for this edit"
                 for entry_id in step["entry_ids"]:
-                    problems.setdefault(owner.get(entry_id), []).append(f"could not be written into the timeline: {note}")
+                    failures.setdefault(owner.get(entry_id), []).append(
+                        f"could not be written into the timeline: {note}")
 
     merged = dict(review or {})
-    for comment_id, notes in problems.items():
+    for comment_id in set(failures) | set(markers):
         if comment_id is None:
             continue
-        reviewer_note = (merged.get(comment_id) or {}).get("note", "")
-        note = "; ".join(notes) + (f". {reviewer_note}" if reviewer_note else "")
-        merged[comment_id] = {"verdict": "not_done", "note": note}
+        reviewed = merged.get(comment_id) or {}
+        reviewer_note = reviewed.get("note", "") if reviewed.get("verdict") != "ok" else ""
+        notes = failures.get(comment_id, []) + markers.get(comment_id, [])
+        failed = comment_id in failures or reviewed.get("verdict") == "not_done"
+        merged[comment_id] = {"verdict": "not_done" if failed else "marker",
+                              "note": "; ".join(notes) + (f". {reviewer_note}" if reviewer_note else "")}
     return merged
 
 

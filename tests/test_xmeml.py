@@ -254,3 +254,22 @@ def test_output_is_a_timeline_premiere_can_be_given(first_cut, tmp_path):
     assert text.startswith('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE xmeml>')
     assert read_timeline(out)["name"] == "Physics 07 first cut - Claude"
     assert first_cut.read_text(encoding="utf-8") == FIRST_CUT           # the input file is never changed
+
+
+def test_new_timeline_from_one_video_reads_back_and_can_be_cut(tmp_path):
+    from pipeline.xmeml import new_timeline
+    out = tmp_path / "new cut.xml"
+    new_timeline("D:/my footage/درس 01.mp4", out, name="Lesson 01", fps=60.0, duration_s=295.0,
+                 width=1920, height=1200, audio_channels=2)
+    timeline = read_timeline(out)
+    assert timeline["name"] == "Lesson 01" and timeline["fps"] == 60.0 and timeline["duration_s"] == 295.0
+    assert [(t["id"], len(t["clips"])) for t in timeline["tracks"]] == [("V1", 1), ("A1", 1), ("A2", 1)]
+    assert all(t["clips"][0]["source_path"] == "D:/my footage/درس 01.mp4" for t in timeline["tracks"])
+    root = ET.parse(out).getroot()
+    assert root.findtext("sequence/media/video/format/samplecharacteristics/width") == "1920"
+    assert [i.findtext("sourcetrack/trackindex") for i in root.iter("clipitem") if i.find("sourcetrack") is not None] == ["1", "2"]
+
+    cut = tmp_path / "cut.xml"
+    apply_build(out, build(step(1, "remove_range", 10.0, 20.0)), cut, durations)
+    assert read_timeline(cut)["duration_s"] == 285.0
+    assert [len(t["clips"]) for t in read_timeline(cut)["tracks"]] == [2, 2, 2]

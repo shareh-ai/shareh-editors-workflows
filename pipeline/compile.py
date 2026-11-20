@@ -152,7 +152,7 @@ def main(argv: list[str]) -> int:
         print(f"cannot compile the plan: {error}")
         return 1
     write_json(job.root / "build.json", result)
-    print(f"{len(result['steps'])} actions for Premiere, {len(result['manual'])} left for the editor")
+    print(f"{len(result['steps'])} edits for the timeline, {len(result['manual'])} left for the editor")
     return 0
 
 
