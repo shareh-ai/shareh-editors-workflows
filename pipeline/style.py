@@ -75,7 +75,9 @@ def main(argv: list[str]) -> int:
         except (ValueError, OSError) as error:
             print(f"cannot measure {video.name}: {error}")
             return 1
-        write_json(Path("style") / "measurements" / f"{video.stem}.json", result)
+        target = Path("style") / "measurements" / f"{video.stem}.json"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        write_json(target, result)
         print(f"{video.name}: {result['shots']} shots, average {result['average_shot_s']}s, "
               f"loudness {result['integrated_lufs']} LUFS, {len(result['frames'])} frames saved")
     return 0

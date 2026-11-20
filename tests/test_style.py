@@ -57,3 +57,16 @@ def test_config_calls_the_working_folder_videos_dir(tmp_path):
     path.write_text('{"asset_library": "D:/lib", "language": "ar"}', encoding="utf-8")
     with pytest.raises(ValueError, match="videos_dir"):
         load_config(path)
+
+
+def test_main_creates_the_style_folders_it_writes_into(tmp_path, monkeypatch, capsys):
+    from pipeline import style
+    reference = tmp_path / "ref one.mp4"
+    reference.write_bytes(b"")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(style, "measure", lambda video, frames_dir: {
+        "shots": 3, "average_shot_s": 7.5, "integrated_lufs": -16.0, "frames": []})
+    assert style.main(["measure", str(reference)]) == 0
+    assert (tmp_path / "style" / "measurements" / "ref one.json").is_file()
+    assert style.main(["measure", str(tmp_path / "missing.mp4")]) == 1
+    assert "cannot find" in capsys.readouterr().out
