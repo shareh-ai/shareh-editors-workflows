@@ -241,9 +241,12 @@ def _frame_size(sequence: ET.Element) -> tuple[int, int] | None:
     return (width, height) if width > 0 and height > 0 else None
 
 
-def _scale_to_fit(item: ET.Element, size: tuple[int, int], frame: tuple[int, int]) -> None:
-    """Scale so the whole picture is visible and touches the frame on at least two sides."""
-    percent = round(min(frame[0] / size[0], frame[1] / size[1]) * 100, 2)
+def scale_percent(size: tuple[int, int], frame: tuple[int, int]) -> float:
+    """The scale at which the whole picture is visible and touches the frame on at least two sides."""
+    return round(min(frame[0] / size[0], frame[1] / size[1]) * 100, 2)
+
+
+def add_scale(item: ET.Element, percent: float) -> None:
     if abs(percent - 100) < 0.5:
         return
     effect = ET.SubElement(ET.SubElement(item, "filter"), "effect")
@@ -256,6 +259,10 @@ def _scale_to_fit(item: ET.Element, size: tuple[int, int], frame: tuple[int, int
     ET.SubElement(parameter, "valuemin").text = "0"
     ET.SubElement(parameter, "valuemax").text = "1000"
     ET.SubElement(parameter, "value").text = f"{percent:g}"
+
+
+def _scale_to_fit(item: ET.Element, size: tuple[int, int], frame: tuple[int, int]) -> None:
+    add_scale(item, scale_percent(size, frame))
 
 
 def _place(sequence: ET.Element, tracks: _NewTracks, kind: str, step: dict, fps: float, probe,
@@ -388,7 +395,8 @@ def apply_build(xml_in: Path, build: dict, xml_out: Path, probe=probe_duration, 
     name = sequence.find("name")
     if name is None:
         name = ET.SubElement(sequence, "name")
-    name.text = f"{name.text or 'Sequence'} - Claude"
+    base = (name.text or "Sequence").removesuffix(" - Claude")
+    name.text = f"{base} - Claude"
 
     xml_out = Path(xml_out)
     xml_out.parent.mkdir(parents=True, exist_ok=True)
