@@ -48,7 +48,7 @@ if (-not (Test-Path -LiteralPath "config.json")) {
     Copy-Item -LiteralPath "config.example.json" -Destination "config.json"
     Write-Host "Created config.json. Open it and set the two folders:"
     Write-Host "  asset_library  the team's assets folder"
-    Write-Host "  jobs_dir       an empty folder where each video's working files will go"
+    Write-Host "  videos_dir     a folder where each video gets its own folder"
     Write-Host "Then run this script again."
     exit 0
 }

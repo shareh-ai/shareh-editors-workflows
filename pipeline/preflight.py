@@ -52,13 +52,13 @@ def _check_asset_library(config: Config) -> CheckResult:
 
 def _check_disk_space(config: Config) -> CheckResult:
     # The jobs folder may not exist yet; measure the drive it will be created on.
-    folder = config.jobs_dir
+    folder = config.videos_dir
     while not folder.exists() and folder != folder.parent:
         folder = folder.parent
     try:
         free_gb = shutil.disk_usage(folder).free / 2**30
     except OSError:
-        return CheckResult("disk_space", False, f"cannot reach {config.jobs_dir}", SET_PATH)
+        return CheckResult("disk_space", False, f"cannot reach {config.videos_dir}", SET_PATH)
     detail = f"{free_gb:.1f} GB free, {config.min_free_gb:.1f} GB needed"
     return _result("disk_space", free_gb >= config.min_free_gb, detail, "free up space on the jobs drive")
 

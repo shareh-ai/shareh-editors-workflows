@@ -67,7 +67,7 @@ def test_preflight_explains_a_bad_config_in_one_line(tmp_path, capsys, content):
 
 def test_disk_space_is_measured_when_jobs_folder_does_not_exist_yet(tmp_path):
     cfg = Config(asset_library=tmp_path,
-                 jobs_dir=tmp_path / "new" / "jobs", language="ar", min_free_gb=0.0)
+                 videos_dir=tmp_path / "new" / "jobs", language="ar", min_free_gb=0.0)
     result = {c.name: c for c in run_checks(cfg)}["disk_space"]
     assert result.ok
     assert "GB free" in result.detail
@@ -78,7 +78,7 @@ def test_disk_space_on_unreachable_drive_names_the_path(tmp_path, monkeypatch):
         raise OSError("drive gone")
     monkeypatch.setattr("shutil.disk_usage", unreachable)
     cfg = Config(asset_library=tmp_path,
-                 jobs_dir=tmp_path / "jobs here", language="ar")
+                 videos_dir=tmp_path / "jobs here", language="ar")
     result = {c.name: c for c in run_checks(cfg)}["disk_space"]
     assert not result.ok
     assert "jobs here" in result.detail

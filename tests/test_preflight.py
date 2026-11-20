@@ -15,7 +15,7 @@ def good_config(tmp_path):
     library.mkdir()
     jobs = tmp_path / "jobs"
     jobs.mkdir()
-    return Config(asset_library=library, jobs_dir=jobs, language="ar")
+    return Config(asset_library=library, videos_dir=jobs, language="ar")
 
 
 def by_name(results):
@@ -82,7 +82,7 @@ def test_main_prints_each_check_and_exits_1_on_failure(good_config, tmp_path, mo
     monkeypatch.setattr("shutil.which", lambda name: None)
     path = tmp_path / "config.json"
     path.write_text(json.dumps({"asset_library": str(good_config.asset_library),
-                                "jobs_dir": str(good_config.jobs_dir), "language": "ar"}), encoding="utf-8")
+                                "jobs_dir": str(good_config.videos_dir), "language": "ar"}), encoding="utf-8")
     code = main([str(path)])
     out = capsys.readouterr().out.splitlines()
     assert code == 1

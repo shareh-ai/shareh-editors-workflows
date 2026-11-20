@@ -8,7 +8,7 @@ from pathlib import Path
 @dataclass(frozen=True)
 class Config:
     asset_library: Path
-    jobs_dir: Path
+    videos_dir: Path
     language: str
     min_free_gb: float = 20.0
 
@@ -24,7 +24,9 @@ def load_config(path: Path) -> Config:
         raise ValueError(f"{path}: the settings file is not valid JSON") from None
     if not isinstance(data, dict):
         raise ValueError(f"{path}: the settings file must be an object of settings")
-    for key in ("asset_library", "jobs_dir", "language"):
+    if "videos_dir" not in data and "jobs_dir" in data:      # the setting's earlier name
+        data["videos_dir"] = data["jobs_dir"]
+    for key in ("asset_library", "videos_dir", "language"):
         if key not in data:
             raise ValueError(f"{path}: setting {key} is missing")
         if not isinstance(data[key], str) or not data[key].strip():
@@ -34,7 +36,7 @@ def load_config(path: Path) -> Config:
         raise ValueError(f"{path}: setting min_free_gb must be a number")
     return Config(
         asset_library=Path(data["asset_library"]),
-        jobs_dir=Path(data["jobs_dir"]),
+        videos_dir=Path(data["videos_dir"]),
         language=data["language"],
         min_free_gb=float(min_free_gb),
     )

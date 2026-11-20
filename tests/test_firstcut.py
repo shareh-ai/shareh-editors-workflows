@@ -77,7 +77,7 @@ def test_one_camera_gives_one_shot_per_kept_range():
 
 def test_cameras_switch_at_sentence_starts_once_a_shot_is_long_enough():
     plan = plan_cameras([(0.0, 30.0)], [5.0, 8.0, 14.0, 29.0], cameras=2)
-    assert plan == [(0.0, 8.0, 0), (8.0, 14.0, 1), (14.0, 29.0, 0), (29.0, 30.0, 1)]
+    assert plan == [(0.0, 8.0, 0), (8.0, 14.0, 1), (14.0, 30.0, 0)]      # no switch for a last second
 
 
 def test_cameras_switch_at_every_cut_to_hide_the_jump():
