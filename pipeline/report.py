@@ -39,14 +39,13 @@ def _classify(entries: list[dict], record: dict | None, verdict: dict | None) ->
 
     if status == "planned" and entries:
         actions = "; ".join(_action(entry) for entry in entries)
-        if verdict.get("verdict") == "marker":
-            return "left", [f"Marker on the timeline: {verdict.get('note', '')}"] + reviewer
-        if verdict.get("verdict") == "not_done":
-            return "left", [f"Not done: {verdict.get('note', '')}", f"Planned: {actions}"] + reviewer
-        lines = [f"Did: {actions}"]
         notes = [entry["note"] for entry in entries if isinstance(entry.get("note"), str) and entry["note"].strip()]
-        if notes:
-            lines.append(f"Note: {'; '.join(notes)}")
+        agent_note = [f"Note: {'; '.join(notes)}"] if notes else []
+        if verdict.get("verdict") == "marker":
+            return "left", [f"Marker on the timeline: {verdict.get('note', '')}"] + agent_note + reviewer
+        if verdict.get("verdict") == "not_done":
+            return "left", [f"Not done: {verdict.get('note', '')}", f"Planned: {actions}"] + agent_note + reviewer
+        lines = [f"Did: {actions}"] + agent_note
         if verdict.get("verdict") == "check" and verdict.get("note"):
             lines.append(f"Reviewer: {verdict['note']}")
         needs_check = any(entry.get("confidence") == "check" for entry in entries)

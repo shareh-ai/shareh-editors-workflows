@@ -139,3 +139,12 @@ def test_comment_missing_from_the_plan_is_left_for_the_editor():
 def test_empty_sections_say_none():
     report = build_report("v", {"entries": [], "comments": {}}, [])
     assert report.count("None.") == 3
+
+
+def test_an_agents_note_is_also_shown_under_a_marker():
+    plan = {"entries": [entry("e1", "c1", "graphics", "place_mogrt", confidence="check", note="field names not known")],
+            "comments": {"c1": {"status": "planned", "note": ""}}}
+    review = {"c1": {"verdict": "marker", "note": "place D:/lib/lt.mogrt from 02:14 to 02:19"}}
+    assert lines_for(build_report("v", plan, COMMENTS[:1], review), "lower third")[1:] == [
+        "  - Marker on the timeline: place D:/lib/lt.mogrt from 02:14 to 02:19",
+        "  - Note: field names not known"]
