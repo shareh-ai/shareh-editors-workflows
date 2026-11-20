@@ -106,3 +106,27 @@ def test_total_removed_is_reported():
     result = compile_plan(plan(entry("k1", "cuts", "remove_range", 10.0, 20.0),
                                entry("k2", "cuts", "remove_range", 50.0, 61.0)), ASSETS)
     assert result["removed_s"] == 21.0
+
+
+def test_without_automatic_cuts_the_cuts_are_exact_instructions_and_nothing_shifts():
+    result = compile_plan(plan(entry("k1", "cuts", "remove_range", 30.2, 42.1),
+                               entry("g1", "graphics", "place_image", 134.0, 139.0, "boards/b1.png")),
+                          ASSETS, apply_cuts=False)
+    assert [(s["action"], s["start_s"], s["end_s"]) for s in result["steps"]] == [("place_clip", 134.0, 139.0)]
+    assert result["manual"] == [
+        {"entry_id": "k1", "reason": "cut by hand: remove 00:30.20 to 00:42.10 and close the gap"}]
+    assert result["removed_s"] == 0.0
+
+
+def test_without_automatic_cuts_an_edit_inside_a_planned_cut_is_still_held_back():
+    result = compile_plan(plan(entry("k1", "cuts", "remove_range", 20.0, 30.0),
+                               entry("g1", "graphics", "place_image", 25.0, 28.0, "boards/b1.png")),
+                          ASSETS, apply_cuts=False)
+    assert result["steps"] == []
+    assert {"entry_id": "g1", "reason": "starts inside a part that was cut out"} in result["manual"]
+
+
+def test_precise_time_shows_hours_only_when_needed():
+    from pipeline.compile import precise_time
+    assert precise_time(3725.456) == "1:02:05.46"
+    assert precise_time(5.0) == "00:05.00"

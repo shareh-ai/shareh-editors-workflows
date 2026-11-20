@@ -23,6 +23,16 @@ PLACEMENTS = {
 INSIDE_CUT = "starts inside a part that was cut out"
 
 
+def precise_time(seconds: float) -> str:
+    """A time exact enough to cut on: 00:30.20, or 1:02:05.46 past the hour."""
+    hundredths = round(seconds * 100)
+    hours, rest = divmod(hundredths, 360000)
+    minutes, rest = divmod(rest, 6000)
+    secs, cc = divmod(rest, 100)
+    clock = f"{minutes:02d}:{secs:02d}.{cc:02d}"
+    return f"{hours}:{clock}" if hours else clock
+
+
 def merge_ranges(ranges: list[Range]) -> list[Range]:
     merged: list[Range] = []
     for start, end in sorted(ranges):
@@ -64,8 +74,12 @@ def _between(span: tuple[float, float | None]) -> str:
     return f"from {format_time(start)} to {format_time(end)}" if end is not None else f"at {format_time(start)}"
 
 
-def compile_plan(plan: dict, assets: list[dict]) -> dict:
-    """Return {"steps": [...], "manual": [...], "removed_s": float}. The plan must already be valid."""
+def compile_plan(plan: dict, assets: list[dict], apply_cuts: bool = True) -> dict:
+    """Return {"steps": [...], "manual": [...], "removed_s": float}. The plan must already be valid.
+
+    With apply_cuts False, cuts become exact instructions for the editor and no other edit is
+    shifted: every time stays as it is on the first cut.
+    """
     paths = {asset["id"]: asset["path"] for asset in assets}
     entries = plan["entries"]
     for entry in entries:
@@ -73,7 +87,8 @@ def compile_plan(plan: dict, assets: list[dict]) -> dict:
             raise ValueError(f"entry {entry['id']}: asset {entry['asset_id']} is not in the catalog")
 
     cuts = [e for e in entries if e["op"] in ("remove_range", "trim") and e["end_s"] is not None]
-    removed = merge_ranges([(e["start_s"], e["end_s"]) for e in cuts])
+    planned_cuts = merge_ranges([(e["start_s"], e["end_s"]) for e in cuts])
+    removed = planned_cuts if apply_cuts else []
 
     steps: list[dict] = []
     for start, end in reversed(removed):
@@ -84,8 +99,14 @@ def compile_plan(plan: dict, assets: list[dict]) -> dict:
     for entry in entries:
         op = entry["op"]
         if op == "remove_range" or (op == "trim" and entry["end_s"] is not None):
+            if not apply_cuts:
+                manual.append({"entry_id": entry["id"], "reason":
+                               f"cut by hand: remove {precise_time(entry['start_s'])} to "
+                               f"{precise_time(entry['end_s'])} and close the gap"})
             continue
         span = _span(entry["start_s"], entry["end_s"], removed)
+        if span is not None and remap_time(entry["start_s"], planned_cuts) is None:
+            span = None
         if span is None:
             manual.append({"entry_id": entry["id"], "reason": INSIDE_CUT})
         elif op == "trim":
@@ -108,12 +129,14 @@ def compile_plan(plan: dict, assets: list[dict]) -> dict:
 
 def main(argv: list[str]) -> int:
     utf8_stdout()
+    apply_cuts = "--no-cuts" not in argv
+    argv = [arg for arg in argv if arg != "--no-cuts"]
     if len(argv) != 1:
-        print("usage: python -m pipeline.compile <job_root>")
+        print("usage: python -m pipeline.compile <job_root> [--no-cuts]")
         return 2
     try:
         job = open_job(Path(argv[0]))
-        result = compile_plan(read_json(job.plan), read_json(job.assets))
+        result = compile_plan(read_json(job.plan), read_json(job.assets), apply_cuts)
     except (FileNotFoundError, ValueError, KeyError, TypeError) as error:
         print(f"cannot compile the plan: {error}")
         return 1
