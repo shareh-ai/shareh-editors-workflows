@@ -87,7 +87,7 @@ def test_overlay_marks_manual_and_failed_edits_as_not_done():
     result = {"steps": [{"n": 1, "ok": False, "note": "track is locked"}]}
     plan = {"entries": GRAPHICS + COLOUR, "comments": {}}
     overlay = overlay_build(plan, build, result, None)
-    assert overlay == {"c1": {"verdict": "not_done", "note": "Premiere could not do it: track is locked"},
+    assert overlay == {"c1": {"verdict": "not_done", "note": "could not be written into the timeline: track is locked"},
                        "c2": {"verdict": "not_done", "note": "looks are applied by hand: apply X"}}
 
 
@@ -125,4 +125,4 @@ def test_report_before_the_build_ran_says_nothing_is_applied_yet(tmp_path):
     job = make_job(tmp_path, {"graphics": GRAPHICS, "colour": COLOUR})
     plan_module.main(["merge", str(job.root)])
     assert report_module.main([str(job.root)]) == 0
-    assert "Not applied in Premiere yet" in job.report.read_text(encoding="utf-8")
+    assert "Not applied yet" in job.report.read_text(encoding="utf-8")

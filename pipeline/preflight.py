@@ -44,11 +44,6 @@ def _check_whisper(config: Config) -> CheckResult:
                    "pip install faster-whisper")
 
 
-def _check_premiere(config: Config) -> CheckResult:
-    ok = config.premiere_exe.is_file()
-    return _result("premiere", ok, f"{config.premiere_exe}" if ok else f"not found: {config.premiere_exe}", SET_PATH)
-
-
 def _check_asset_library(config: Config) -> CheckResult:
     ok = config.asset_library.is_dir()
     return _result("asset_library", ok,
@@ -74,7 +69,6 @@ def run_checks(config: Config) -> list[CheckResult]:
         ("ffmpeg", lambda c: _check_tool("ffmpeg")),
         ("ffprobe", lambda c: _check_tool("ffprobe")),
         ("whisper", _check_whisper),
-        ("premiere", _check_premiere),
         ("asset_library", _check_asset_library),
         ("disk_space", _check_disk_space),
     ]

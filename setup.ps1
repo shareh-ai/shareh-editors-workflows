@@ -46,8 +46,7 @@ if (Get-Command ffmpeg -ErrorAction SilentlyContinue) {
 Say "Settings"
 if (-not (Test-Path -LiteralPath "config.json")) {
     Copy-Item -LiteralPath "config.example.json" -Destination "config.json"
-    Write-Host "Created config.json. Open it and set the three paths:"
-    Write-Host "  premiere_exe   where Adobe Premiere Pro.exe is"
+    Write-Host "Created config.json. Open it and set the two folders:"
     Write-Host "  asset_library  the team's assets folder"
     Write-Host "  jobs_dir       an empty folder where each video's working files will go"
     Write-Host "Then run this script again."
@@ -63,4 +62,4 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 Say "Ready"
-Write-Host "Next: install the Premiere panel (see SETUP.md, step 3)."
+Write-Host "Open this folder in the Claude app (Code tab) and type /revise."

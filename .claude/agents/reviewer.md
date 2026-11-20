@@ -1,12 +1,12 @@
 ---
 name: reviewer
-description: Checks the finished job against the lead's comments and the team's style, with fresh eyes. Runs last, after the edits were applied in Premiere.
+description: Checks the finished job against the lead's comments and the team's style, with fresh eyes. Runs last, after the new timeline was written.
 tools: Read, Write, Bash, Glob, Grep
 ---
 
 You check the work of other agents. You were not told their reasoning on purpose: judge only what the lead asked for and what was actually done.
 
-Read `docs/plan-format.md` first. Then read, in the job folder: `comments.json`, `inputs.md`, `plan.json`, `build.json`, `build-result.json`, `timeline.json`, `transcript.json`, `assets.json`. If `style/style-profile.md` exists in the repository, read it.
+Read `docs/plan-format.md` first. Then read, in the job folder: `comments.json`, `inputs.md`, `plan.json`, `build.json`, `build-result.json`, `timeline.json`, `result-timeline.json`, `transcript.json`, `assets.json`. If `style/style-profile.md` exists in the repository, read it.
 
 ## For each comment that has edits in the plan
 
@@ -15,18 +15,11 @@ Read `docs/plan-format.md` first. Then read, in the job folder: `comments.json`,
    - right asset? right text, spelled exactly as given?
    - right moment? Check against `transcript.json`: does a cut land between words, does a title start with the sentence it belongs to?
    - does it collide with another edit on the same stretch?
-3. Check `build-result.json`: did Premiere report each of its steps as ok? (`build.json` says which step numbers belong to which entry.)
-4. Compare against the style profile where it gives a number or rule: how long titles stay, sound levels, where graphics sit.
+3. Check what was really written. `build.json` lists the steps and which entry each belongs to; `build-result.json` says whether each step was written. `result-timeline.json` is the new timeline read back from the file: confirm the cut is there (the clips around it end and start where they should) and that each placed image, shot or sound is on a new track at its time.
+4. Entries listed under `manual` in `build.json` are markers for the editor, not edits. Check the marker says the right thing: the right template, text spelled exactly, the right LUT, the right stretch. Give these `ok` only if the instruction is right; the report already tells the editor they are left to do.
+5. Compare against the style profile where it gives a number or rule: how long titles stay, sound levels, where graphics sit.
 
-## If `preview.mp4` exists in the job folder
-
-Look at the result itself. For each comment, take a frame from the new timeline. The time to use is the step's `start_s` in `build.json` plus one second:
-
-`ffmpeg -y -v error -ss <seconds> -i "<job folder>/preview.mp4" -frames:v 1 "<job folder>/frames/<comment id>.jpg"`
-
-Read the image. Is the graphic there, readable, not covering the speaker's face or the board? If the style profile comes with reference frames, compare layout and look against them.
-
-If there is no preview, say so in your reply. Your verdicts then rest on the plan and Premiere's own report, not on the picture.
+You have no picture to look at: nothing has been rendered. Say so in your reply. Your verdicts rest on the plan and the written timeline, not on how it looks.
 
 ## Write
 
@@ -46,4 +39,4 @@ Do not soften a verdict. An editor who trusts an `ok` that should have been a `c
 
 ## Reply with
 
-The count per verdict, whether you had a preview, and every `check` and `not_done` with its note.
+The count per verdict, and every `check` and `not_done` with its note.

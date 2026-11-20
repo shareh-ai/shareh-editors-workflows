@@ -69,9 +69,9 @@ def overlay_build(plan: dict, build: dict | None, build_result: dict | None, rev
                 result = results.get(step["n"])
                 if result is not None and result.get("ok"):
                     continue
-                note = (result or {}).get("note") or "it did not report on this edit"
+                note = (result or {}).get("note") or "no result was recorded for this edit"
                 for entry_id in step["entry_ids"]:
-                    problems.setdefault(owner.get(entry_id), []).append(f"Premiere could not do it: {note}")
+                    problems.setdefault(owner.get(entry_id), []).append(f"could not be written into the timeline: {note}")
 
     merged = dict(review or {})
     for comment_id, notes in problems.items():
@@ -124,7 +124,7 @@ def main(argv: list[str]) -> int:
     except (FileNotFoundError, ValueError, KeyError, TypeError) as error:
         print(f"cannot build the report: {error}")
         return 1
-    notice = "" if build_result is not None else "Not applied in Premiere yet: this report shows the plan only."
+    notice = "" if build_result is not None else "Not applied yet: this report shows the plan only."
     job.report.write_text(build_report(job.root.name, plan, comments, review, notice), encoding="utf-8")
     print(f"report written to {job.report}")
     return 0

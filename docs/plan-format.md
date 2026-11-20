@@ -4,7 +4,7 @@ Every agent reads this file first. It is the contract between agents and scripts
 
 ## Rules that never bend
 
-1. **Agents never touch Premiere.** An agent's only output is the file it is told to write.
+1. **Agents never touch Premiere or the timeline file.** An agent's only output is the file it is told to write.
 2. **All times are seconds on the first cut**, as in `timeline.json` and `comments.json`. Never adjust a time for cuts made by another edit; a script does that.
 3. **Use only assets listed in `assets.json`**, by their `id`. Never invent an asset or a path. If the right asset is not there, say so; do not substitute a near miss silently.
 4. **Never guess.** If a comment can be read two ways, or you are not sure the edit is what the lead meant, either mark the edit `"confidence": "check"` with the doubt in the comment's `note`, or leave the comment for the editor.
@@ -15,13 +15,14 @@ Every agent reads this file first. It is the contract between agents and scripts
 | File | Written by | Holds |
 |---|---|---|
 | `comments.json` | comment-intake agent | the lead's comments |
-| `timeline.json` | script, from Premiere | the first cut: tracks, clips, source files, times |
+| `timeline.json` | script, from the first cut's XML | the first cut: tracks, clips, source files, times |
 | `transcript.json` | script | what is said, with word times |
 | `assets.json` | script | every usable asset: `id`, `kind`, `path`, `name`, `use_when` |
 | `inputs.md` | workflow | what the editor said at the start (names, titles, special notes) |
 | `plan.json` | triage agent, then script | comment statuses and all edits |
 | `lanes/<lane>.json` | one lane agent each | that lane's edits |
-| `build.json`, `build-result.json` | scripts | what was sent to Premiere and what happened |
+| `build.json`, `build-result.json`, `result-timeline.json` | scripts | what was written into the new timeline, and the new timeline read back |
+| `<video name> - Claude.xml` | script | the new timeline the editor imports in Premiere |
 | `review.json` | reviewer agent | verdict per comment |
 | `report.md` | script | what the editor reads |
 

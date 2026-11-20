@@ -15,7 +15,7 @@ Read `docs/plan-format.md` first. Then read, in the job folder: `plan.json`, `co
 - If the comment names a look, use the asset whose `name` or `use_when` matches it. If it says only "apply the look" or "grade this" and exactly one LUT is described in the catalog or the style profile as the course's main look, use it. Otherwise report the comment as unclear.
 - A comment about the whole video covers 0 to the timeline's `duration_s`. A comment at one moment covers the clip under that moment: take its start and end from `timeline.json`.
 
-Applying a look by script is not yet proven in Premiere. Your entries will appear in the editor's report as exact instructions (which LUT, from when to when) until it is.
+The timeline file cannot carry a look. Your entries become markers on the timeline and lines in the editor's report: which LUT, from when to when.
 
 ## Write
 

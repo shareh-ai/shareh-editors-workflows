@@ -17,6 +17,8 @@ Read `docs/plan-format.md` first. Then read, in the job folder: `plan.json`, `co
 - Do not start an edit inside a range that `lanes/cuts.json` removes. Still write times as they are on the first cut.
 - Do not stack two graphics on the same stretch unless the comment asks for both.
 
+The timeline file cannot carry a motion graphics template. A `place_mogrt` entry becomes a marker at that moment naming the template and its text, for the editor to drop in. Images and shots are placed for real.
+
 ## Write
 
 `lanes/graphics.json` in the job folder: a list of entries, ids starting with `g`. Write `[]` if nothing is needed.

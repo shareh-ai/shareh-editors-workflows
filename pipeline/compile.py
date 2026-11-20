@@ -13,12 +13,11 @@ from pipeline.report import format_time
 
 Range = tuple[float, float]
 
+# What the timeline file can carry. Everything else becomes a marker for the editor.
 PLACEMENTS = {
-    "place_mogrt": ("place_mogrt", "graphics"),
     "place_image": ("place_clip", "graphics"),
     "place_shot": ("place_clip", "graphics"),
     "place_sound": ("place_audio", "sound"),
-    "set_gain": ("set_volume", "existing"),
 }
 INSIDE_CUT = "starts inside a part that was cut out"
 
@@ -95,14 +94,19 @@ def compile_plan(plan: dict, assets: list[dict], apply_cuts: bool = True) -> dic
         owners = [e["id"] for e in cuts if start <= e["start_s"] and e["end_s"] <= end]
         steps.append({"action": "remove_range", "entry_ids": owners, "start_s": start, "end_s": end})
 
+    names = {asset["id"]: asset["name"] for asset in assets}
     manual: list[dict] = []
+
+    def marker(entry: dict, span: tuple[float, float | None], label: str, reason: str) -> None:
+        manual.append({"entry_id": entry["id"], "start_s": span[0], "end_s": span[1],
+                       "label": label, "reason": reason})
+
     for entry in entries:
-        op = entry["op"]
+        op, params = entry["op"], entry["params"]
         if op == "remove_range" or (op == "trim" and entry["end_s"] is not None):
             if not apply_cuts:
-                manual.append({"entry_id": entry["id"], "reason":
-                               f"cut by hand: remove {precise_time(entry['start_s'])} to "
-                               f"{precise_time(entry['end_s'])} and close the gap"})
+                marker(entry, (entry["start_s"], entry["end_s"]), "Cut",
+                       f"remove {precise_time(entry['start_s'])} to {precise_time(entry['end_s'])} and close the gap")
             continue
         span = _span(entry["start_s"], entry["end_s"], removed)
         if span is not None and remap_time(entry["start_s"], planned_cuts) is None:
@@ -110,18 +114,25 @@ def compile_plan(plan: dict, assets: list[dict], apply_cuts: bool = True) -> dic
         if span is None:
             manual.append({"entry_id": entry["id"], "reason": INSIDE_CUT})
         elif op == "trim":
-            manual.append({"entry_id": entry["id"], "reason": f"trim has no end time: trim by hand {_between(span)}"})
+            marker(entry, span, "Trim", f"trim has no end time: trim by hand {_between(span)}")
         elif op == "switch_camera":
-            camera = entry["params"].get("camera", "the other camera")
-            manual.append({"entry_id": entry["id"], "reason":
-                           f"camera switching is done by hand: switch to camera {camera} {_between(span)}"})
+            camera = params.get("camera", "the other camera")
+            marker(entry, span, f"Camera: {camera}", f"switch to camera {camera} {_between(span)}")
         elif op == "apply_lut":
-            manual.append({"entry_id": entry["id"], "reason":
-                           f"looks are applied by hand: apply {paths[entry['asset_id']]} {_between(span)}"})
+            marker(entry, span, f"Look: {names[entry['asset_id']]}",
+                   f"apply {paths[entry['asset_id']]} {_between(span)}")
+        elif op == "set_gain":
+            gain = params.get("gain_db", "?")
+            marker(entry, span, f"Volume: {gain} dB", f"change the volume by {gain} dB {_between(span)}")
+        elif op == "place_mogrt":
+            text = params.get("text") if isinstance(params.get("text"), dict) else {}
+            fields = "; text: " + ", ".join(f"{k} = {v}" for k, v in text.items()) if text else ""
+            marker(entry, span, f"MOGRT: {names[entry['asset_id']]}",
+                   f"place {paths[entry['asset_id']]} {_between(span)}{fields}")
         else:
             action, track = PLACEMENTS[op]
             steps.append({"action": action, "entry_ids": [entry["id"]], "start_s": span[0], "end_s": span[1],
-                          "path": paths.get(entry["asset_id"]), "track": track, "params": entry["params"]})
+                          "path": paths.get(entry["asset_id"]), "track": track, "params": params})
 
     numbered = [{"n": n, **step} for n, step in enumerate(steps, start=1)]
     return {"steps": numbered, "manual": manual, "removed_s": sum(end - start for start, end in removed)}

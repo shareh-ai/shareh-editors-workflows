@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "editing-pipeline"
 version = "0.1.0"
 requires-python = ">=3.11"
-dependencies = ["faster-whisper", "websockets"]
+dependencies = ["faster-whisper"]
 
 [project.optional-dependencies]
 dev = ["pytest"]

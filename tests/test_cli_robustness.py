@@ -23,7 +23,7 @@ def capture_as_cp1252(monkeypatch):
 def write_config(tmp_path, **overrides):
     library = tmp_path / "مكتبة"
     library.mkdir(exist_ok=True)
-    data = {"premiere_exe": str(tmp_path / "p.exe"), "asset_library": str(library),
+    data = {"asset_library": str(library),
             "jobs_dir": str(tmp_path), "language": "ar", **overrides}
     path = tmp_path / "config.json"
     path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
@@ -52,7 +52,7 @@ def test_assets_cli_prints_arabic_path_when_output_is_captured(tmp_path, monkeyp
     "{not json",
     '["a list"]',
     '{"premiere_exe": "x"}',
-    '{"premiere_exe": null, "asset_library": "a", "jobs_dir": "b", "language": "ar"}',
+    '{"asset_library": null, "jobs_dir": "b", "language": "ar"}',
     '{"premiere_exe": "x", "asset_library": "", "jobs_dir": "b", "language": "ar"}',
     '{"premiere_exe": "x", "asset_library": "a", "jobs_dir": "b", "language": "ar", "min_free_gb": "lots"}',
 ])
@@ -66,7 +66,7 @@ def test_preflight_explains_a_bad_config_in_one_line(tmp_path, capsys, content):
 
 
 def test_disk_space_is_measured_when_jobs_folder_does_not_exist_yet(tmp_path):
-    cfg = Config(premiere_exe=tmp_path / "p.exe", asset_library=tmp_path,
+    cfg = Config(asset_library=tmp_path,
                  jobs_dir=tmp_path / "new" / "jobs", language="ar", min_free_gb=0.0)
     result = {c.name: c for c in run_checks(cfg)}["disk_space"]
     assert result.ok
@@ -77,7 +77,7 @@ def test_disk_space_on_unreachable_drive_names_the_path(tmp_path, monkeypatch):
     def unreachable(path):
         raise OSError("drive gone")
     monkeypatch.setattr("shutil.disk_usage", unreachable)
-    cfg = Config(premiere_exe=tmp_path / "p.exe", asset_library=tmp_path,
+    cfg = Config(asset_library=tmp_path,
                  jobs_dir=tmp_path / "jobs here", language="ar")
     result = {c.name: c for c in run_checks(cfg)}["disk_space"]
     assert not result.ok
