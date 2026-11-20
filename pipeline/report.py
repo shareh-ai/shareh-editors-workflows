@@ -46,7 +46,7 @@ def _classify(comment: dict, entries: list[dict], record: dict | None, verdict: 
         actions = "; ".join(_action(entry) for entry in entries)
         body = _sentence(f"{actions}.", f"Note: {note}" if note else "", reviewer)
         if (verdict or {}).get("verdict") == "not_done":
-            return "left", _sentence("reviewer found it not done.", reviewer_note, f"Planned: {actions}.")
+            return "left", _sentence("not done.", reviewer_note, f"Planned: {actions}.")
         needs_check = any(entry.get("confidence") == "check" for entry in entries)
         if needs_check or (verdict or {}).get("verdict") == "check":
             return "check", body
@@ -56,7 +56,35 @@ def _classify(comment: dict, entries: list[dict], record: dict | None, verdict: 
     return "left", _sentence("not handled.", note)
 
 
-def build_report(video_id: str, plan: dict, comments: list[dict], review: dict | None = None) -> str:
+def overlay_build(plan: dict, build: dict | None, build_result: dict | None, review: dict | None) -> dict:
+    """Fold what Premiere could not do into the reviewer's verdicts, so no unbuilt edit reads as done."""
+    owner = {entry["id"]: entry["comment_id"] for entry in plan.get("entries", [])}
+    problems: dict[str, list[str]] = {}
+    if build is not None:
+        for item in build.get("manual", []):
+            problems.setdefault(owner.get(item["entry_id"]), []).append(item["reason"])
+        if build_result is not None:
+            results = {step.get("n"): step for step in build_result.get("steps", []) if isinstance(step, dict)}
+            for step in build.get("steps", []):
+                result = results.get(step["n"])
+                if result is not None and result.get("ok"):
+                    continue
+                note = (result or {}).get("note") or "it did not report on this edit"
+                for entry_id in step["entry_ids"]:
+                    problems.setdefault(owner.get(entry_id), []).append(f"Premiere could not do it: {note}")
+
+    merged = dict(review or {})
+    for comment_id, notes in problems.items():
+        if comment_id is None:
+            continue
+        reviewer_note = (merged.get(comment_id) or {}).get("note", "")
+        note = "; ".join(notes) + (f". {reviewer_note}" if reviewer_note else "")
+        merged[comment_id] = {"verdict": "not_done", "note": note}
+    return merged
+
+
+def build_report(video_id: str, plan: dict, comments: list[dict], review: dict | None = None,
+                 notice: str = "") -> str:
     sections: dict[str, list[str]] = {"done": [], "check": [], "left": []}
     for comment in sorted(comments, key=lambda c: c["time_s"]):
         entries = [e for e in plan.get("entries", []) if e.get("comment_id") == comment["id"]]
@@ -72,6 +100,7 @@ def build_report(video_id: str, plan: dict, comments: list[dict], review: dict |
     return "\n".join([
         f"# Report: {video_id}\n",
         f"{summary}\n",
+        *([f"{notice}\n"] if notice else []),
         block("Done", sections["done"]),
         block("Done, please check", sections["check"]),
         block("Left for you", sections["left"]),
@@ -88,10 +117,15 @@ def main(argv: list[str]) -> int:
         plan, comments = read_json(job.plan), read_json(job.comments)
         review_path = job.root / "review.json"
         review = read_json(review_path) if review_path.is_file() else None
-    except (FileNotFoundError, ValueError) as error:
+        build_path, result_path = job.root / "build.json", job.root / "build-result.json"
+        build = read_json(build_path) if build_path.is_file() else None
+        build_result = read_json(result_path) if result_path.is_file() else None
+        review = overlay_build(plan, build, build_result, review)
+    except (FileNotFoundError, ValueError, KeyError, TypeError) as error:
         print(f"cannot build the report: {error}")
         return 1
-    job.report.write_text(build_report(job.root.name, plan, comments, review), encoding="utf-8")
+    notice = "" if build_result is not None else "Not applied in Premiere yet: this report shows the plan only."
+    job.report.write_text(build_report(job.root.name, plan, comments, review, notice), encoding="utf-8")
     print(f"report written to {job.report}")
     return 0
 

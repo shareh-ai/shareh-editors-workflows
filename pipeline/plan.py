@@ -5,6 +5,10 @@ Agents write entries; the build script turns them into the Premiere project.
 
 import copy
 import math
+import sys
+from pathlib import Path
+
+from pipeline.job import open_job, read_json, utf8_stdout, write_json
 
 LANES = ("cuts", "graphics", "sound", "colour")
 
@@ -158,3 +162,52 @@ def merge_lane(plan: dict, lane: str, entries: list[dict]) -> dict:
     kept = [entry for entry in merged["entries"] if entry.get("lane") != lane] if "entries" in merged else []
     merged["entries"] = kept + copy.deepcopy(entries)
     return merged
+
+
+def _load(job) -> tuple[dict, set[str], set[str], float]:
+    plan = read_json(job.plan)
+    comment_ids = {c["id"] for c in read_json(job.comments)}
+    asset_ids = {a["id"] for a in read_json(job.assets)}
+    duration_s = float(read_json(job.timeline)["duration_s"])
+    return plan, comment_ids, asset_ids, duration_s
+
+
+def main(argv: list[str]) -> int:
+    """merge: fold each lane agent's file into plan.json, if the result is valid. check: only validate."""
+    utf8_stdout()
+    if len(argv) != 2 or argv[0] not in ("merge", "check"):
+        print("usage: python -m pipeline.plan merge|check <job_root>")
+        return 2
+    try:
+        job = open_job(Path(argv[1]))
+        plan, comment_ids, asset_ids, duration_s = _load(job)
+    except FileNotFoundError as error:
+        print(f"cannot read the job: {Path(error.filename).name if error.filename else error} is missing")
+        return 1
+    except (ValueError, KeyError, TypeError) as error:
+        print(f"cannot read the job: {error}")
+        return 1
+
+    if argv[0] == "merge":
+        for lane in LANES:
+            lane_file = job.root / "lanes" / f"{lane}.json"
+            if not lane_file.is_file():
+                continue
+            try:
+                plan = merge_lane(plan, lane, read_json(lane_file))
+            except ValueError as error:
+                print(f"{lane_file}: {error}")
+                return 1
+
+    errors = validate_plan(plan, comment_ids, asset_ids, duration_s)
+    if errors:
+        print("\n".join(errors))
+        return 1
+    if argv[0] == "merge":
+        write_json(job.plan, plan)
+    print(f"plan is valid: {len(plan['entries'])} edits for {len(comment_ids)} comments")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
