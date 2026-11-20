@@ -73,7 +73,7 @@ def _between(span: tuple[float, float | None]) -> str:
     return f"from {format_time(start)} to {format_time(end)}" if end is not None else f"at {format_time(start)}"
 
 
-def compile_plan(plan: dict, assets: list[dict], apply_cuts: bool = True) -> dict:
+def compile_plan(plan: dict, assets: list[dict], apply_cuts: bool = True, fps: float | None = None) -> dict:
     """Return {"steps": [...], "manual": [...], "removed_s": float}. The plan must already be valid.
 
     With apply_cuts False, cuts become exact instructions for the editor and no other edit is
@@ -85,13 +85,19 @@ def compile_plan(plan: dict, assets: list[dict], apply_cuts: bool = True) -> dic
         if entry["asset_id"] is not None and entry["asset_id"] not in paths:
             raise ValueError(f"entry {entry['id']}: asset {entry['asset_id']} is not in the catalog")
 
+    def on_frame(t: float) -> float:
+        # Cuts are made on whole frames. Snapping them here keeps every later time exact,
+        # instead of drifting a little with each cut.
+        return round(t * fps) / fps if fps else t
+
     cuts = [e for e in entries if e["op"] in ("remove_range", "trim") and e["end_s"] is not None]
-    planned_cuts = merge_ranges([(e["start_s"], e["end_s"]) for e in cuts])
+    spans = {e["id"]: (on_frame(e["start_s"]), on_frame(e["end_s"])) for e in cuts}
+    planned_cuts = merge_ranges(list(spans.values()))
     removed = planned_cuts if apply_cuts else []
 
     steps: list[dict] = []
     for start, end in reversed(removed):
-        owners = [e["id"] for e in cuts if start <= e["start_s"] and e["end_s"] <= end]
+        owners = [e["id"] for e in cuts if start <= spans[e["id"]][0] and spans[e["id"]][1] <= end]
         steps.append({"action": "remove_range", "entry_ids": owners, "start_s": start, "end_s": end})
 
     names = {asset["id"]: asset["name"] for asset in assets}
@@ -147,7 +153,8 @@ def main(argv: list[str]) -> int:
         return 2
     try:
         job = open_job(Path(argv[0]))
-        result = compile_plan(read_json(job.plan), read_json(job.assets), apply_cuts)
+        fps = read_json(job.timeline)["fps"] if job.timeline.is_file() else None
+        result = compile_plan(read_json(job.plan), read_json(job.assets), apply_cuts, fps)
     except (FileNotFoundError, ValueError, KeyError, TypeError) as error:
         print(f"cannot compile the plan: {error}")
         return 1

@@ -27,17 +27,35 @@ NOT_A_TIMELINE = "not a Final Cut Pro XML timeline (in Premiere: File > Export >
 
 def encode_pathurl(path: str) -> str:
     text = str(path).replace("\\", "/")
-    lead = "/" if re.match(r"^[A-Za-z]:", text) else ""
-    return "file://localhost" + lead + quote(text, safe="/")
+    if text.startswith("//"):                               # a network share: //server/share/file
+        return "file:" + quote(text, safe="/")
+    if re.match(r"^[A-Za-z]:", text):
+        return "file://localhost/" + quote(text, safe="/")
+    if text.startswith("/"):
+        return "file://localhost" + quote(text, safe="/")
+    return encode_pathurl(str(Path(text).resolve()))        # relative: Premiere needs the whole path
 
 
 def decode_pathurl(url: str) -> str:
     text = unquote(url)
-    for prefix in ("file://localhost", "file://"):
-        if text.startswith(prefix):
-            text = text[len(prefix):]
-            break
+    if text.startswith("file://localhost"):
+        text = text[len("file://localhost"):]
+    elif text.startswith("file:///"):
+        text = text[len("file://"):]
+    elif text.startswith("file://"):                        # file://server/share/file
+        return "//" + text[len("file://"):]
     return text[1:] if re.match(r"^/[A-Za-z]:", text) else text
+
+
+def declared_rate(fps: float) -> tuple[int, bool, float]:
+    """How a frame rate is written in the timeline: (timebase, ntsc, the exact rate that pair means).
+
+    A timeline can only state a whole timebase, optionally NTSC (x 1000/1001). Frames must be
+    counted at that stated rate, or every time read back from the file drifts.
+    """
+    timebase = max(round(fps), 1)
+    ntsc = abs(fps - timebase * 1000 / 1001) < 0.02
+    return timebase, ntsc, timebase * 1000 / 1001 if ntsc else float(timebase)
 
 
 # ------------------------------------------------------------------ reading
@@ -81,6 +99,18 @@ def _set(item: ET.Element, tag: str, value: int) -> None:
     node.text = str(int(value))
 
 
+def _edges(item: ET.Element) -> tuple[int, int]:
+    """A clip's start and end in frames. Beside a transition one of them is written as -1;
+    it is worked out from the other and the clip's length."""
+    start, end = _int(item, "start"), _int(item, "end")
+    length = max(_int(item, "out") - _int(item, "in"), 0)
+    if start < 0 <= end:
+        start = end - length
+    elif end < 0 <= start:
+        end = start + length
+    return start, end
+
+
 def read_timeline(xml_path: Path) -> dict:
     """The first cut as timeline.json: tracks, clips, source files, times in seconds."""
     _tree, sequence = _load(Path(xml_path))
@@ -94,11 +124,10 @@ def read_timeline(xml_path: Path) -> dict:
             clips = []
             previous_end = 0
             for item in track.findall("clipitem"):
-                start, end, in_, out = (_int(item, tag) for tag in ("start", "end", "in", "out"))
-                if start < 0:                     # the clip begins under a transition
-                    start = previous_end
-                if end < 0:
-                    end = start + max(out - in_, 0)
+                in_, out = _int(item, "in"), _int(item, "out")
+                start, end = _edges(item)
+                if start < 0:                     # neither edge is written: it follows the clip before it
+                    start, end = previous_end, previous_end + max(out - in_, 0)
                 previous_end = end
                 file = item.find("file")
                 source = paths.get(file.get("id"), "") if file is not None else ""
@@ -122,27 +151,43 @@ def _unique_id(base: str, used: set[str]) -> str:
     return f"{base}-part{n}"
 
 
+def _rehome_file(sequence: ET.Element, removed: ET.Element) -> None:
+    """If the clip being removed is the one that describes its file, hand the description to another
+    clip that uses the same file. Otherwise that file's path would vanish from the timeline."""
+    file = removed.find("file")
+    if file is None or not file.get("id") or not len(file):
+        return
+    for other in sequence.iter("clipitem"):
+        other_file = other.find("file")
+        if other is not removed and other_file is not None and other_file.get("id") == file.get("id") \
+                and not len(other_file):
+            for child in list(file):
+                other_file.append(child)
+            return
+
+
 def _remove_range(sequence: ET.Element, a: int, b: int, used_ids: set[str]) -> None:
     """Cut frames a..b out of every track and close the gap."""
     removed = b - a
     second_half: dict[str, str] = {}
     new_pieces: list[ET.Element] = []
+    through = f"the cut at frame {a} goes through a transition; remove the transition first"
 
     for kind in ("video", "audio"):
         for track in _tracks(sequence, kind):
             for transition in track.findall("transitionitem"):
                 if _int(transition, "start") < b and _int(transition, "end") > a:
-                    raise ValueError(f"the cut at frame {a} goes through a transition; remove the transition first")
+                    raise ValueError(through)
             for item in list(track.findall("clipitem")):
-                start, end, in_ = _int(item, "start"), _int(item, "end"), _int(item, "in")
+                start, end = _edges(item)
+                in_ = _int(item, "in")
                 if start < 0 or end < 0:
-                    if not (start >= 0 and start >= b) and not (end >= 0 and end <= a):
-                        raise ValueError(f"the cut at frame {a} touches a clip joined by a transition")
-                    continue
+                    raise ValueError(f"a clip on this timeline has no readable position; {through}")
                 if end <= a or start >= b:
                     continue
                 if start >= a and end <= b:                       # wholly inside: gone
                     track.remove(item)
+                    _rehome_file(sequence, item)
                 elif start < a and end > b:                       # cut from the middle: two pieces
                     piece = copy.deepcopy(item)
                     new_id = _unique_id(item.get("id") or "clipitem", used_ids)
@@ -152,9 +197,9 @@ def _remove_range(sequence: ET.Element, a: int, b: int, used_ids: set[str]) -> N
                     if file is not None and file.get("id"):       # the first piece already describes the file
                         for child in list(file):
                             file.remove(child)
-                    _set(piece, "start", b)
+                    _set(piece, "start", b)                       # its end stays as written, -1 included
                     _set(piece, "in", in_ + (b - start))
-                    _set(item, "end", a)
+                    _set(item, "end", a)                          # its start stays as written
                     _set(item, "out", in_ + (a - start))
                     track.insert(list(track).index(item) + 1, piece)
                     new_pieces.append(piece)
@@ -172,11 +217,15 @@ def _remove_range(sequence: ET.Element, a: int, b: int, used_ids: set[str]) -> N
 
     for kind in ("video", "audio"):
         for track in _tracks(sequence, kind):
-            for item in list(track.findall("clipitem")) + list(track.findall("transitionitem")):
-                if _int(item, "start") >= b:
-                    _set(item, "start", _int(item, "start") - removed)
-                    if _int(item, "end") >= 0:
-                        _set(item, "end", _int(item, "end") - removed)
+            for item in track.findall("clipitem"):
+                if _edges(item)[0] >= b:
+                    for tag in ("start", "end"):                  # an edge written as -1 stays -1
+                        if _int(item, tag) >= 0:
+                            _set(item, tag, _int(item, tag) - removed)
+            for transition in track.findall("transitionitem"):
+                if _int(transition, "start") >= b:
+                    _set(transition, "start", _int(transition, "start") - removed)
+                    _set(transition, "end", _int(transition, "end") - removed)
     for marker in sequence.findall("marker"):
         for tag in ("in", "out"):
             value = _int(marker, tag)
@@ -210,13 +259,22 @@ class _NewTracks:
         return track
 
 
+def _path_key(path: str) -> str:
+    return str(path).replace("\\", "/").lower()
+
+
 def _file_element(clipitem: ET.Element, path: str, kind: str, frames: int, files: dict[str, str],
                   sequence: ET.Element, size: tuple[int, int] | None = None) -> None:
-    if path in files:
-        ET.SubElement(clipitem, "file", {"id": files[path]})
+    key = _path_key(path)
+    if key in files:
+        ET.SubElement(clipitem, "file", {"id": files[key]})
         return
-    file_id = f"pipeline-file-{len(files) + 1}"
-    files[path] = file_id
+    taken = {f.get("id") for f in sequence.iter("file")}
+    number = 1
+    while f"pipeline-file-{number}" in taken:
+        number += 1
+    file_id = f"pipeline-file-{number}"
+    files[key] = file_id
     file = ET.SubElement(clipitem, "file", {"id": file_id})
     ET.SubElement(file, "name").text = Path(path.replace("\\", "/")).name
     ET.SubElement(file, "pathurl").text = encode_pathurl(path)
@@ -280,7 +338,10 @@ def _place(sequence: ET.Element, tracks: _NewTracks, kind: str, step: dict, fps:
     if frames <= 0:
         raise ValueError(f"{path} would have no length on the timeline")
 
+    taken = {clip.get("id") for clip in sequence.iter("clipitem")}
     counter[0] += 1
+    while f"pipeline-clip-{counter[0]}" in taken:
+        counter[0] += 1
     item = ET.SubElement(tracks.track_for(start, start + frames), "clipitem", {"id": f"pipeline-clip-{counter[0]}"})
     ET.SubElement(item, "name").text = Path(path.replace("\\", "/")).stem
     ET.SubElement(item, "enabled").text = "TRUE"
@@ -368,7 +429,8 @@ def apply_build(xml_in: Path, build: dict, xml_out: Path, probe=probe_duration, 
     fps = _fps(sequence)
     used_ids = {item.get("id") for item in sequence.iter("clipitem") if item.get("id")}
     video, audio = _NewTracks(sequence, "video"), _NewTracks(sequence, "audio")
-    files: dict[str, str] = {}
+    files = {_path_key(decode_pathurl(f.findtext("pathurl"))): f.get("id")
+             for f in sequence.iter("file") if f.get("id") and f.findtext("pathurl")}
     counter = [0]
 
     results = []
@@ -376,7 +438,11 @@ def apply_build(xml_in: Path, build: dict, xml_out: Path, probe=probe_duration, 
         action = step.get("action")
         try:
             if action == "remove_range":
-                _remove_range(sequence, round(step["start_s"] * fps), round(step["end_s"] * fps), used_ids)
+                first, last = round(step["start_s"] * fps), round(step["end_s"] * fps)
+                if last <= first:
+                    results.append({"n": step.get("n"), "ok": False, "note": "shorter than one frame: nothing to cut"})
+                    continue
+                _remove_range(sequence, first, last, used_ids)
                 note = ""
             elif action == "place_clip":
                 note = _place(sequence, video, "video", step, fps, probe, files, counter, probe_size)
@@ -409,7 +475,8 @@ def apply_build(xml_in: Path, build: dict, xml_out: Path, probe=probe_duration, 
 def new_timeline(video: str, xml_out: Path, name: str, fps: float, duration_s: float,
                  width: int, height: int, audio_channels: int = 2) -> None:
     """A timeline holding one whole video, uncut. For trying the pipeline without a first cut."""
-    frames = round(duration_s * fps)
+    timebase, ntsc, exact = declared_rate(fps)
+    frames = round(duration_s * exact)
     root = ET.Element("xmeml", {"version": "4"})
     sequence = ET.SubElement(root, "sequence", {"id": "sequence-1"})
     ET.SubElement(sequence, "name").text = name
@@ -417,8 +484,8 @@ def new_timeline(video: str, xml_out: Path, name: str, fps: float, duration_s: f
 
     def rate(parent: ET.Element) -> None:
         node = ET.SubElement(parent, "rate")
-        ET.SubElement(node, "timebase").text = str(round(fps))
-        ET.SubElement(node, "ntsc").text = "FALSE"
+        ET.SubElement(node, "timebase").text = str(timebase)
+        ET.SubElement(node, "ntsc").text = "TRUE" if ntsc else "FALSE"
 
     rate(sequence)
     media = ET.SubElement(sequence, "media")
@@ -485,6 +552,8 @@ def probe_video(path: str) -> dict:
     if video is None:
         raise ValueError(f"{path} has no picture")
     top, _, bottom = video["avg_frame_rate"].partition("/")
+    if not float(top or 0) or not float(bottom or 1):
+        raise ValueError(f"cannot read the frame rate of {path}")
     return {"fps": float(top) / float(bottom or 1), "width": int(video["width"]), "height": int(video["height"]),
             "duration_s": float(info["format"]["duration"]), "audio_channels": int(audio["channels"]) if audio else 0}
 
@@ -520,6 +589,8 @@ def main(argv: list[str]) -> int:
             print(f"first cut read: {len(timeline['tracks'])} tracks, {clips} clips, {timeline['duration_s']:.1f}s")
             return 0
         out = job.root / f"{job.root.name} - Claude.xml"
+        for stale in (out, job.root / "build-result.json", job.root / "result-timeline.json"):
+            stale.unlink(missing_ok=True)
         result = apply_build(kept, read_json(job.root / "build.json"), out)
     except FileNotFoundError as error:
         print(f"cannot find {error.filename or error}")

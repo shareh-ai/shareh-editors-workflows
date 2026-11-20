@@ -66,6 +66,33 @@ def find_pauses(words: list[dict], duration_s: float, min_gap_s: float = 1.5, pa
     return [(a, b) for a, b in pauses if b > a]
 
 
+def spoken_spans(transcript: dict) -> list[dict]:
+    """Every stretch of speech. A sentence that came back without word times counts as one stretch,
+    so it is never mistaken for a pause."""
+    spans = []
+    for segment in transcript.get("segments", []):
+        if segment.get("words"):
+            spans.extend(segment["words"])
+        else:
+            spans.append({"start_s": segment["start_s"], "end_s": segment["end_s"], "word": segment.get("text", "")})
+    return spans
+
+
+def source_notes(sources: list[dict]) -> list[str]:
+    """What the editor should know about cameras that differ from the first one."""
+    notes = []
+    first = sources[0]
+    for source in sources[1:]:
+        name = Path(source["path"]).name
+        if abs(source["fps"] - first["fps"]) > 0.01:
+            notes.append(f"{name} is {source['fps']:g} fps and the cut is {first['fps']:g} fps: "
+                         f"check its motion and that it stays in sync")
+        if list(source["size"]) != list(first["size"]):
+            notes.append(f"{name} is {source['size'][0]}x{source['size'][1]}, "
+                         f"scaled to fit {first['size'][0]}x{first['size'][1]}")
+    return notes
+
+
 def keep_ranges(duration_s: float, removes: list[tuple], min_keep_s: float = 0.5) -> list[tuple]:
     """What is left once the removals are taken out. Slivers too short to be a shot go too."""
     keeps, at = [], 0.0
@@ -184,7 +211,7 @@ def _transcript(video: Path, sources: list[dict]) -> dict:
 def pauses(video: Path, min_gap_s: float, pad_s: float) -> int:
     sources = read_json(_work(video) / "sources.json")
     transcript = _transcript(video, sources)
-    words = [w for segment in transcript["segments"] for w in segment["words"]]
+    words = spoken_spans(transcript)
     found = find_pauses(words, sources[0]["duration_s"], min_gap_s, pad_s)
     write_json(_work(video) / "pauses.json", [{"start_s": a, "end_s": b, "reason": "pause"} for a, b in found])
     print(f"{len(found)} pauses of {min_gap_s:g}s or more, {sum(b - a for a, b in found):.1f}s in all")
@@ -222,6 +249,7 @@ def build(video: Path) -> int:
         return 1
     plan = plan_cameras(keeps, [segment["start_s"] for segment in transcript["segments"]], len(sources))
     picture, sound, notes = first_cut_clips(sources, plan)
+    notes = source_notes(sources) + notes
     out = video / "out" / "first-cut.xml"
     write_sequence(out, f"{video.name} first cut", sources[0]["fps"], sources[0]["size"][0], sources[0]["size"][1],
                    picture, sound)

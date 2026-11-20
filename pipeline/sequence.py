@@ -7,7 +7,7 @@ each names its file and where in that file it starts.
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from pipeline.xmeml import HEADER, add_scale, encode_pathurl, scale_percent
+from pipeline.xmeml import HEADER, add_scale, declared_rate, encode_pathurl, scale_percent
 
 
 def _check_no_overlap(clips: list[dict], what: str) -> list[dict]:
@@ -28,11 +28,10 @@ def write_sequence(xml_out: Path, name: str, fps: float, width: int, height: int
     """
     video = _check_no_overlap(video, "video")
     audio = _check_no_overlap(audio, "audio")
-    timebase = round(fps)
-    ntsc = abs(fps - timebase * 1000 / 1001) < 0.01
+    timebase, ntsc, exact = declared_rate(fps)
 
     def frames(seconds: float) -> int:
-        return round(seconds * fps)
+        return round(seconds * exact)                      # at the rate the file states, not the measured one
 
     def rate(parent: ET.Element) -> None:
         node = ET.SubElement(parent, "rate")
