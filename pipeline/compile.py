@@ -1,0 +1,126 @@
+"""Turn the edit plan into the ordered list of actions the Premiere panel performs.
+
+Agents write every time as it is on the first cut. Cuts shift everything after them,
+so this step orders the work (cuts first, from the end backwards) and moves every
+other edit to where it lands once the cuts are made.
+"""
+
+import sys
+from pathlib import Path
+
+from pipeline.job import open_job, read_json, utf8_stdout, write_json
+from pipeline.report import format_time
+
+Range = tuple[float, float]
+
+PLACEMENTS = {
+    "place_mogrt": ("place_mogrt", "graphics"),
+    "place_image": ("place_clip", "graphics"),
+    "place_shot": ("place_clip", "graphics"),
+    "place_sound": ("place_audio", "sound"),
+    "set_gain": ("set_volume", "existing"),
+}
+INSIDE_CUT = "starts inside a part that was cut out"
+
+
+def merge_ranges(ranges: list[Range]) -> list[Range]:
+    merged: list[Range] = []
+    for start, end in sorted(ranges):
+        if merged and start <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+        else:
+            merged.append((start, end))
+    return merged
+
+
+def remap_time(t: float, removed: list[Range]) -> float | None:
+    """Where a first-cut time lands after the removals. None if it was cut out."""
+    shift = 0.0
+    for start, end in removed:
+        if t < start or t == start:
+            break
+        if t < end:
+            return None
+        shift += end - start
+    return t - shift
+
+
+def _span(start: float, end: float | None, removed: list[Range]) -> tuple[float, float | None] | None:
+    """A first-cut span on the new timeline, shortened if it runs into a cut. None if it starts in one."""
+    new_start = remap_time(start, removed)
+    if new_start is None:
+        return None
+    if end is None:
+        return new_start, None
+    new_end = remap_time(end, removed)
+    if new_end is None:
+        cut_start = next(s for s, e in removed if s < end < e)
+        new_end = remap_time(cut_start, removed)
+    return new_start, new_end
+
+
+def _between(span: tuple[float, float | None]) -> str:
+    start, end = span
+    return f"from {format_time(start)} to {format_time(end)}" if end is not None else f"at {format_time(start)}"
+
+
+def compile_plan(plan: dict, assets: list[dict]) -> dict:
+    """Return {"steps": [...], "manual": [...], "removed_s": float}. The plan must already be valid."""
+    paths = {asset["id"]: asset["path"] for asset in assets}
+    entries = plan["entries"]
+    for entry in entries:
+        if entry["asset_id"] is not None and entry["asset_id"] not in paths:
+            raise ValueError(f"entry {entry['id']}: asset {entry['asset_id']} is not in the catalog")
+
+    cuts = [e for e in entries if e["op"] in ("remove_range", "trim") and e["end_s"] is not None]
+    removed = merge_ranges([(e["start_s"], e["end_s"]) for e in cuts])
+
+    steps: list[dict] = []
+    for start, end in reversed(removed):
+        owners = [e["id"] for e in cuts if start <= e["start_s"] and e["end_s"] <= end]
+        steps.append({"action": "remove_range", "entry_ids": owners, "start_s": start, "end_s": end})
+
+    manual: list[dict] = []
+    for entry in entries:
+        op = entry["op"]
+        if op == "remove_range" or (op == "trim" and entry["end_s"] is not None):
+            continue
+        span = _span(entry["start_s"], entry["end_s"], removed)
+        if span is None:
+            manual.append({"entry_id": entry["id"], "reason": INSIDE_CUT})
+        elif op == "trim":
+            manual.append({"entry_id": entry["id"], "reason": f"trim has no end time: trim by hand {_between(span)}"})
+        elif op == "switch_camera":
+            camera = entry["params"].get("camera", "the other camera")
+            manual.append({"entry_id": entry["id"], "reason":
+                           f"camera switching is done by hand: switch to camera {camera} {_between(span)}"})
+        elif op == "apply_lut":
+            manual.append({"entry_id": entry["id"], "reason":
+                           f"looks are applied by hand: apply {paths[entry['asset_id']]} {_between(span)}"})
+        else:
+            action, track = PLACEMENTS[op]
+            steps.append({"action": action, "entry_ids": [entry["id"]], "start_s": span[0], "end_s": span[1],
+                          "path": paths.get(entry["asset_id"]), "track": track, "params": entry["params"]})
+
+    numbered = [{"n": n, **step} for n, step in enumerate(steps, start=1)]
+    return {"steps": numbered, "manual": manual, "removed_s": sum(end - start for start, end in removed)}
+
+
+def main(argv: list[str]) -> int:
+    utf8_stdout()
+    if len(argv) != 1:
+        print("usage: python -m pipeline.compile <job_root>")
+        return 2
+    try:
+        job = open_job(Path(argv[0]))
+        result = compile_plan(read_json(job.plan), read_json(job.assets))
+    except (FileNotFoundError, ValueError, KeyError, TypeError) as error:
+        print(f"cannot compile the plan: {error}")
+        return 1
+    write_json(job.root / "build.json", result)
+    print(f"{len(result['steps'])} actions for Premiere, {len(result['manual'])} left for the editor")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
