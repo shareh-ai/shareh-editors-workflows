@@ -10,9 +10,9 @@ Read `docs/plan-format.md` first. Then read, in the job folder: `plan.json`, `co
 
 ## Choosing and placing
 
-- Pick the asset from `assets.json` by `kind`, `name` and `use_when`. If two assets could fit and nothing tells you which, set `"confidence": "check"` and name the alternative in the comment's note.
+- Pick the asset from `assets.json` by `kind`, `name` and `use_when`. If two assets could fit and nothing tells you which, set `"confidence": "check"` and name the alternative in the entry's `note`.
 - Text for a MOGRT (names, titles, terms) comes from the comment, its replies, or `inputs.md`. Copy spelling exactly, in its original language. Never invent a name or title. If the text is not given anywhere, do not place the MOGRT; report it.
-- `params.text` keys are the MOGRT's field names. If `use_when` in the catalog lists the fields, use those names. If it does not, use `{"text": {"1": "<first line>", "2": "<second line>"}}` in display order and set `"confidence": "check"`.
+- `params.text` keys are the MOGRT's field names. If `use_when` in the catalog lists the fields, use those names. If it does not, use `{"text": {"1": "<first line>", "2": "<second line>"}}` in display order, set `"confidence": "check"`, and say in the entry's `note` that the field names were not known.
 - Timing: start a title when the speaker starts the sentence it belongs to, using `transcript.json`. Unless the style profile or the comment says otherwise, a lower third stays 5 seconds and a board picture stays for as long as the speaker is talking about it.
 - Do not start an edit inside a range that `lanes/cuts.json` removes. Still write times as they are on the first cut.
 - Do not stack two graphics on the same stretch unless the comment asks for both.

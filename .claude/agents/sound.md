@@ -10,10 +10,10 @@ Read `docs/plan-format.md` first. Then read, in the job folder: `plan.json`, `co
 
 ## Choosing and placing
 
-- Pick sounds from `assets.json`, kind `sound`, by `name` and `use_when`. If two could fit and nothing tells you which, set `"confidence": "check"` and name the alternative in the comment's note.
+- Pick sounds from `assets.json`, kind `sound`, by `name` and `use_when`. If two could fit and nothing tells you which, set `"confidence": "check"` and name the alternative in the entry's `note`.
 - A sound effect that goes with a graphic or a cut starts at the same moment as that graphic or cut. Read `lanes/cuts.json` for cut points.
 - Do not put an effect over a word unless the comment asks for it at that moment; use `transcript.json` to find the gap.
-- `gain_db` is a change relative to the current level: negative is quieter. Without a number from the comment or the style profile, use -6 for "lower" and +3 for "raise", and set `"confidence": "check"`.
+- `gain_db` is a change relative to the current level: negative is quieter. Without a number from the comment or the style profile, use -6 for "lower" and +3 for "raise", set `"confidence": "check"`, and say in the entry's `note` that the amount is a default.
 - "Mute", "remove the noise" over a stretch: `set_gain` with `gain_db` -60 over that stretch. Noise that sits under speech cannot be removed this way; report it as not doable.
 - Do not start an edit inside a range that `lanes/cuts.json` removes. Still write times as they are on the first cut.
 

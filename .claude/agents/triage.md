@@ -21,6 +21,8 @@ A comment marked `done` in `comments.json` still gets a status; note that it was
 
 When you are choosing between `planned` and `unclear`, choose `unclear`. A wrong edit costs the editor more than a question.
 
+For a `planned` comment leave `note` empty: the editor's report does not show it. For the other three statuses the `note` is what the editor reads, so keep it to one sentence.
+
 ## Write
 
 `plan.json` in the job folder: `"entries": []`, and under `"comments"` one record per comment id with `status`, `note` and `lanes` (empty list unless planned).

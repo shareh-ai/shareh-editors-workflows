@@ -43,6 +43,8 @@ def _type_errors(entry: dict, name: str) -> list[str]:
         errors.append(f"{name}: field asset_id must be text or empty")
     if not isinstance(entry["params"], dict):
         errors.append(f"{name}: field params must be an object")
+    if "note" in entry and not isinstance(entry["note"], str):
+        errors.append(f"{name}: field note must be text")
     return errors
 
 

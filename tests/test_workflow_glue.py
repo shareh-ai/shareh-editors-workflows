@@ -96,7 +96,7 @@ def test_overlay_keeps_the_reviewer_note_next_to_the_build_note():
     plan = {"entries": COLOUR, "comments": {}}
     overlay = overlay_build(plan, build, None, {"c2": {"verdict": "check", "note": "grade looks warm"},
                                                 "c9": {"verdict": "check", "note": "kept"}})
-    assert overlay["c2"] == {"verdict": "marker", "note": "apply X. grade looks warm"}
+    assert overlay["c2"] == {"verdict": "marker", "note": "apply X", "reviewer_note": "grade looks warm"}
     assert overlay["c9"] == {"verdict": "check", "note": "kept"}
 
 
@@ -117,7 +117,7 @@ def test_report_main_puts_unbuilt_edits_under_left_for_you(tmp_path):
     text = job.report.read_text(encoding="utf-8")
     assert text.index("## Done\n") < text.index("lower third") < text.index("## Done, please check")
     assert text.index("## Left for you") < text.index("apply the course look")
-    assert "marker on the timeline: apply D:/lib/luts/course.cube" in text
+    assert "Marker on the timeline: apply D:/lib/luts/course.cube" in text
     assert "2 comments: 1 done, 0 to check, 1 left for you" in text
 
 

@@ -211,7 +211,7 @@ class _NewTracks:
 
 
 def _file_element(clipitem: ET.Element, path: str, kind: str, frames: int, files: dict[str, str],
-                  sequence: ET.Element) -> None:
+                  sequence: ET.Element, size: tuple[int, int] | None = None) -> None:
     if path in files:
         ET.SubElement(clipitem, "file", {"id": files[path]})
         return
@@ -225,11 +225,41 @@ def _file_element(clipitem: ET.Element, path: str, kind: str, frames: int, files
         file.append(copy.deepcopy(rate))
     ET.SubElement(file, "duration").text = str(frames)
     media = ET.SubElement(file, "media")
-    ET.SubElement(media, kind)
+    section = ET.SubElement(media, kind)
+    if size:
+        characteristics = ET.SubElement(section, "samplecharacteristics")
+        ET.SubElement(characteristics, "width").text = str(size[0])
+        ET.SubElement(characteristics, "height").text = str(size[1])
+
+
+def _frame_size(sequence: ET.Element) -> tuple[int, int] | None:
+    try:
+        base = "media/video/format/samplecharacteristics/"
+        width, height = int(sequence.findtext(base + "width")), int(sequence.findtext(base + "height"))
+    except (TypeError, ValueError):
+        return None
+    return (width, height) if width > 0 and height > 0 else None
+
+
+def _scale_to_fit(item: ET.Element, size: tuple[int, int], frame: tuple[int, int]) -> None:
+    """Scale so the whole picture is visible and touches the frame on at least two sides."""
+    percent = round(min(frame[0] / size[0], frame[1] / size[1]) * 100, 2)
+    if abs(percent - 100) < 0.5:
+        return
+    effect = ET.SubElement(ET.SubElement(item, "filter"), "effect")
+    for tag, text in (("name", "Basic Motion"), ("effectid", "basic"), ("effectcategory", "motion"),
+                      ("effecttype", "motion"), ("mediatype", "video")):
+        ET.SubElement(effect, tag).text = text
+    parameter = ET.SubElement(effect, "parameter")
+    ET.SubElement(parameter, "parameterid").text = "scale"
+    ET.SubElement(parameter, "name").text = "Scale"
+    ET.SubElement(parameter, "valuemin").text = "0"
+    ET.SubElement(parameter, "valuemax").text = "1000"
+    ET.SubElement(parameter, "value").text = f"{percent:g}"
 
 
 def _place(sequence: ET.Element, tracks: _NewTracks, kind: str, step: dict, fps: float, probe,
-           files: dict[str, str], counter: list[int]) -> str:
+           files: dict[str, str], counter: list[int], probe_size=None) -> str:
     """Add one clip on a new track. Returns a note; raises ValueError if it cannot be placed."""
     path = step["path"]
     start = round(step["start_s"] * fps)
@@ -253,7 +283,16 @@ def _place(sequence: ET.Element, tracks: _NewTracks, kind: str, step: dict, fps:
         item.append(copy.deepcopy(rate))
     for tag, value in (("start", start), ("end", start + frames), ("in", 0), ("out", frames)):
         ET.SubElement(item, tag).text = str(value)
-    _file_element(item, path, kind, frames, files, sequence)
+    note = ""
+    size = None
+    if kind == "video":
+        size = probe_size(path) if probe_size else None
+        frame = _frame_size(sequence)
+        if size and frame:
+            _scale_to_fit(item, size, frame)
+        else:
+            note = "could not work out how big it is against the frame: check its size on screen"
+    _file_element(item, path, kind, frames, files, sequence, size)
 
     if kind == "audio":
         source = ET.SubElement(item, "sourcetrack")
@@ -270,7 +309,7 @@ def _place(sequence: ET.Element, tracks: _NewTracks, kind: str, step: dict, fps:
             ET.SubElement(parameter, "parameterid").text = "level"
             ET.SubElement(parameter, "name").text = "Level"
             ET.SubElement(parameter, "value").text = f"{10 ** (gain_db / 20):.6f}"
-    return ""
+    return note
 
 
 def _add_markers(sequence: ET.Element, manual: list[dict], fps: float) -> None:
@@ -292,14 +331,27 @@ def probe_duration(path: str) -> float | None:
     if not shutil.which("ffprobe") or not Path(path).is_file():
         return None
     done = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
-                           "-of", "csv=p=0", str(path)], capture_output=True, text=True)
+                           "-of", "csv=p=0", str(path)], capture_output=True, text=True, encoding="utf-8", errors="replace")
     try:
         return float(done.stdout.strip())
     except ValueError:
         return None
 
 
-def apply_build(xml_in: Path, build: dict, xml_out: Path, probe=probe_duration) -> dict:
+def probe_size(path: str) -> tuple[int, int] | None:
+    """A picture's or video's width and height, by ffprobe. None if it cannot be read."""
+    if not shutil.which("ffprobe") or not Path(path).is_file():
+        return None
+    done = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                           "stream=width,height", "-of", "csv=p=0", str(path)], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    try:
+        width, height = (int(part) for part in done.stdout.strip().split(",")[:2])
+    except ValueError:
+        return None
+    return (width, height) if width > 0 and height > 0 else None
+
+
+def apply_build(xml_in: Path, build: dict, xml_out: Path, probe=probe_duration, probe_size=probe_size) -> dict:
     """Write a new timeline with the build's steps made and its manual items as markers.
 
     Cuts are all or nothing: every later time assumes them, so a cut that cannot be made
@@ -320,7 +372,7 @@ def apply_build(xml_in: Path, build: dict, xml_out: Path, probe=probe_duration) 
                 _remove_range(sequence, round(step["start_s"] * fps), round(step["end_s"] * fps), used_ids)
                 note = ""
             elif action == "place_clip":
-                note = _place(sequence, video, "video", step, fps, probe, files, counter)
+                note = _place(sequence, video, "video", step, fps, probe, files, counter, probe_size)
             elif action == "place_audio":
                 note = _place(sequence, audio, "audio", step, fps, probe, files, counter)
             else:
@@ -415,7 +467,7 @@ def probe_video(path: str) -> dict:
     """Frame rate, size, length and audio channels of a video, by ffprobe."""
     done = subprocess.run(["ffprobe", "-v", "error", "-show_entries",
                            "format=duration:stream=codec_type,width,height,avg_frame_rate,channels",
-                           "-of", "json", str(path)], capture_output=True, text=True)
+                           "-of", "json", str(path)], capture_output=True, text=True, encoding="utf-8", errors="replace")
     if done.returncode != 0:
         raise ValueError(f"cannot read {path} as a video")
     import json

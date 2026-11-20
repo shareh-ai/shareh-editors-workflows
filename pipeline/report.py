@@ -31,31 +31,30 @@ def _action(entry: dict) -> str:
     }.get(op, f"{op} at {start}")
 
 
-def _sentence(*parts: str) -> str:
-    return " ".join(part for part in parts if part)
-
-
-def _classify(comment: dict, entries: list[dict], record: dict | None, verdict: dict | None) -> tuple[str, str]:
-    """Return (section, line body) for one comment."""
-    note = (record or {}).get("note", "")
-    status = (record or {}).get("status") or ("planned" if entries else None)
-    reviewer_note = (verdict or {}).get("note", "")
-    reviewer = f"Reviewer: {reviewer_note}" if reviewer_note else ""
+def _classify(entries: list[dict], record: dict | None, verdict: dict | None) -> tuple[str, list[str]]:
+    """Return (section, lines to show under the comment) for one comment."""
+    record, verdict = record or {}, verdict or {}
+    status = record.get("status") or ("planned" if entries else None)
+    reviewer = [f"Reviewer: {verdict['reviewer_note']}"] if verdict.get("reviewer_note") else []
 
     if status == "planned" and entries:
         actions = "; ".join(_action(entry) for entry in entries)
-        body = _sentence(f"{actions}.", f"Note: {note}" if note else "", reviewer)
-        if (verdict or {}).get("verdict") == "marker":
-            return "left", _sentence("marker on the timeline:", reviewer_note)
-        if (verdict or {}).get("verdict") == "not_done":
-            return "left", _sentence("not done.", reviewer_note, f"Planned: {actions}.")
+        if verdict.get("verdict") == "marker":
+            return "left", [f"Marker on the timeline: {verdict.get('note', '')}"] + reviewer
+        if verdict.get("verdict") == "not_done":
+            return "left", [f"Not done: {verdict.get('note', '')}", f"Planned: {actions}"] + reviewer
+        lines = [f"Did: {actions}"]
+        notes = [entry["note"] for entry in entries if isinstance(entry.get("note"), str) and entry["note"].strip()]
+        if notes:
+            lines.append(f"Note: {'; '.join(notes)}")
+        if verdict.get("verdict") == "check" and verdict.get("note"):
+            lines.append(f"Reviewer: {verdict['note']}")
         needs_check = any(entry.get("confidence") == "check" for entry in entries)
-        if needs_check or (verdict or {}).get("verdict") == "check":
-            return "check", body
-        return "done", body
+        return ("check" if needs_check or verdict.get("verdict") == "check" else "done"), lines
     if status in LEFT_REASONS:
-        return "left", _sentence(f"{LEFT_REASONS[status]}.", note)
-    return "left", _sentence("not handled.", note)
+        reason = LEFT_REASONS[status].capitalize()
+        return "left", [f"{reason}: {record['note']}" if record.get("note") else reason]
+    return "left", ["Not handled"]
 
 
 def overlay_build(plan: dict, build: dict | None, build_result: dict | None, review: dict | None) -> dict:
@@ -83,11 +82,11 @@ def overlay_build(plan: dict, build: dict | None, build_result: dict | None, rev
         if comment_id is None:
             continue
         reviewed = merged.get(comment_id) or {}
-        reviewer_note = reviewed.get("note", "") if reviewed.get("verdict") != "ok" else ""
         notes = failures.get(comment_id, []) + markers.get(comment_id, [])
-        failed = comment_id in failures or reviewed.get("verdict") == "not_done"
-        merged[comment_id] = {"verdict": "not_done" if failed else "marker",
-                              "note": "; ".join(notes) + (f". {reviewer_note}" if reviewer_note else "")}
+        folded = {"verdict": "not_done" if comment_id in failures else "marker", "note": "; ".join(notes)}
+        if reviewed.get("verdict") in ("check", "not_done") and reviewed.get("note"):
+            folded["reviewer_note"] = reviewed["note"]
+        merged[comment_id] = folded
     return merged
 
 
@@ -96,9 +95,10 @@ def build_report(video_id: str, plan: dict, comments: list[dict], review: dict |
     sections: dict[str, list[str]] = {"done": [], "check": [], "left": []}
     for comment in sorted(comments, key=lambda c: c["time_s"]):
         entries = [e for e in plan.get("entries", []) if e.get("comment_id") == comment["id"]]
-        section, body = _classify(comment, entries, plan.get("comments", {}).get(comment["id"]),
-                                  (review or {}).get(comment["id"]))
-        sections[section].append(f'- **{format_time(comment["time_s"])}** "{comment["text"]}": {body}')
+        section, lines = _classify(entries, plan.get("comments", {}).get(comment["id"]),
+                                   (review or {}).get(comment["id"]))
+        sections[section].append("\n".join(
+            [f'- **{format_time(comment["time_s"])}** "{comment["text"]}"'] + [f"  - {line}" for line in lines]))
 
     def block(title: str, lines: list[str]) -> str:
         return f"## {title}\n\n" + ("\n".join(lines) if lines else "None.") + "\n"

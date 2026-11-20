@@ -127,3 +127,10 @@ def test_merge_lane_does_not_change_its_input(valid_plan):
 def test_merge_lane_rejects_entry_for_another_lane(valid_plan):
     with pytest.raises(ValueError):
         merge_lane(valid_plan, "sound", [valid_plan["entries"][0]])
+
+
+def test_an_edit_may_carry_a_note_but_it_must_be_text(valid_plan):
+    valid_plan["entries"][0]["note"] = "two templates could fit; picked the plain one"
+    assert validate_plan(valid_plan, {"c3", "c4"}, ASSETS, 600.0) == []
+    valid_plan["entries"][0]["note"] = ["not", "text"]
+    assert "entry e1: field note must be text" in validate_plan(valid_plan, {"c3", "c4"}, ASSETS, 600.0)

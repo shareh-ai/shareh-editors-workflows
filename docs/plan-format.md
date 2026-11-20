@@ -7,7 +7,7 @@ Every agent reads this file first. It is the contract between agents and scripts
 1. **Agents never touch Premiere or the timeline file.** An agent's only output is the file it is told to write.
 2. **All times are seconds on the first cut**, as in `timeline.json` and `comments.json`. Never adjust a time for cuts made by another edit; a script does that.
 3. **Use only assets listed in `assets.json`**, by their `id`. Never invent an asset or a path. If the right asset is not there, say so; do not substitute a near miss silently.
-4. **Never guess.** If a comment can be read two ways, or you are not sure the edit is what the lead meant, either mark the edit `"confidence": "check"` with the doubt in the comment's `note`, or leave the comment for the editor.
+4. **Never guess.** If a comment can be read two ways, or you are not sure the edit is what the lead meant, either mark the edit `"confidence": "check"` with the doubt in the edit's `note`, or leave the comment for the editor.
 5. Every comment must be accounted for. Nothing is silently dropped.
 
 ## Files in the job folder
@@ -67,6 +67,7 @@ Comment `status`:
 - `id`: unique in the whole plan. Start it with your lane's letter: `k` cuts, `g` graphics, `s` sound, `l` colour.
 - `confidence`: `sure`, or `check` when the editor should look at it.
 - All nine fields are always present. Use `null` for an empty `end_s` or `asset_id`, `{}` for empty `params`.
+- `note` is optional: one or two short sentences for the editor. Always add it when `confidence` is `check`, saying exactly what to look at and why you were unsure. Leave it out when there is nothing to say; do not use it to explain an edit that is simply right.
 
 | Lane | op | start_s / end_s | asset | params |
 |---|---|---|---|---|

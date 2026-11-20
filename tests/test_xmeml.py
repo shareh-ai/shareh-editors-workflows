@@ -273,3 +273,66 @@ def test_new_timeline_from_one_video_reads_back_and_can_be_cut(tmp_path):
     apply_build(out, build(step(1, "remove_range", 10.0, 20.0)), cut, durations)
     assert read_timeline(cut)["duration_s"] == 285.0
     assert [len(t["clips"]) for t in read_timeline(cut)["tracks"]] == [2, 2, 2]
+
+
+def sized_timeline(tmp_path):
+    from pipeline.xmeml import new_timeline
+    path = tmp_path / "sized.xml"
+    new_timeline("D:/footage/a.mp4", path, name="Sized", fps=25.0, duration_s=60.0, width=1920, height=1200)
+    return path
+
+
+def scale_of(xml_path):
+    root = ET.parse(xml_path).getroot()
+    item = root.findall("sequence/media/video/track")[-1].find("clipitem")
+    for parameter in item.iter("parameter"):
+        if parameter.findtext("parameterid") == "scale":
+            return float(parameter.findtext("value"))
+    return None
+
+
+def test_image_smaller_than_the_frame_is_scaled_up_to_fit_without_cropping(tmp_path):
+    out = tmp_path / "out.xml"
+    result = apply_build(sized_timeline(tmp_path), build(step(1, "place_clip", 5.0, 9.0, "D:/lib/board.png")), out,
+                         durations, probe_size=lambda path: (1280, 720))
+    assert result["steps"][0] == {"n": 1, "ok": True, "note": ""}
+    assert scale_of(out) == 150.0            # 1920/1280 = 1.5 fits; 1200/720 = 1.67 would crop the sides
+
+
+def test_image_larger_than_the_frame_is_scaled_down(tmp_path):
+    out = tmp_path / "out.xml"
+    apply_build(sized_timeline(tmp_path), build(step(1, "place_clip", 5.0, 9.0, "D:/lib/big.png")), out,
+                durations, probe_size=lambda path: (3840, 2400))
+    assert scale_of(out) == 50.0
+
+
+def test_image_already_the_frame_size_gets_no_scale(tmp_path):
+    out = tmp_path / "out.xml"
+    apply_build(sized_timeline(tmp_path), build(step(1, "place_clip", 5.0, 9.0, "D:/lib/exact.png")), out,
+                durations, probe_size=lambda path: (1920, 1200))
+    assert scale_of(out) is None
+
+
+def test_image_whose_size_cannot_be_read_is_placed_unscaled_with_a_note(tmp_path):
+    out = tmp_path / "out.xml"
+    result = apply_build(sized_timeline(tmp_path), build(step(1, "place_clip", 5.0, 9.0, "D:/lib/odd.png")), out,
+                         durations, probe_size=lambda path: None)
+    assert result["steps"][0]["ok"] is True
+    assert "check its size on screen" in result["steps"][0]["note"]
+    assert scale_of(out) is None
+
+
+def test_timeline_that_does_not_say_its_frame_size_places_unscaled_with_a_note(first_cut, tmp_path):
+    out = tmp_path / "out.xml"
+    result = apply_build(first_cut, build(step(1, "place_clip", 5.0, 9.0, "D:/lib/board.png")), out,
+                         durations, probe_size=lambda path: (1280, 720))
+    assert "check its size on screen" in result["steps"][0]["note"]
+
+
+def test_placed_file_records_its_own_size(tmp_path):
+    out = tmp_path / "out.xml"
+    apply_build(sized_timeline(tmp_path), build(step(1, "place_clip", 5.0, 9.0, "D:/lib/board.png")), out,
+                durations, probe_size=lambda path: (1280, 720))
+    file = [f for f in ET.parse(out).getroot().iter("file") if f.findtext("pathurl", "").endswith("board.png")][0]
+    assert file.findtext("media/video/samplecharacteristics/width") == "1280"
+    assert file.findtext("media/video/samplecharacteristics/height") == "720"

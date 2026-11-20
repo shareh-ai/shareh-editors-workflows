@@ -14,7 +14,7 @@ Read `docs/plan-format.md` first. Then read, in the job folder: `plan.json`, `co
 - A comment's time is where the lead paused, usually at or just after the problem. Read the transcript a few seconds either side to find what they mean.
 - "Cut the repeat" or "duplicate": remove the earlier, abandoned attempt and keep the last complete one, unless the comment says otherwise.
 - Remove only what was asked. Do not tidy other pauses or mistakes you notice.
-- If the spoken words do not make it obvious where the cut starts and ends, still plan your best cut but set `"confidence": "check"` and explain in the comment's note what you were unsure of.
+- If the spoken words do not make it obvious where the cut starts and ends, still plan your best cut but set `"confidence": "check"` and say in the entry's `note` what you were unsure of.
 - `switch_camera`: `params.camera` must be a track id or camera name that exists in `timeline.json`. If you cannot tell which cameras exist, do not guess.
 
 ## Write
