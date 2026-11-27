@@ -73,6 +73,40 @@ def test_first_cut_removes_pauses_and_takes_and_alternates_cameras(made):
     assert video.status(root)["stage"] == "first cut done, waiting for comments"
 
 
+def test_a_sound_recorder_gives_the_words_and_the_sound_and_rounds_still_find_them(made):
+    root, library = made
+    zoom = root / "1-raw" / "zoom.wav"
+    zoom.write_bytes(b"")
+    # What sync writes: the recorder started 1 s after camera A, so its time = camera A time - 1.
+    write_json(root / ".work" / "first-cut" / "sound.json",
+               {"path": str(zoom), "offset_s": -1.0, "confidence": 30.0, "duration_s": 80.0, "channels": 1})
+    transcripts = root / ".work" / "transcripts"
+    write_json(transcripts / "zoom.json", {"source": str(zoom), "language": "ar", "segments": [
+        segment(word(4.0, 4.5, "مرحبا"), word(4.6, 5.0, "بكم")),
+        segment(word(11.0, 11.4, "the"), word(11.5, 12.0, "force"), word(12.1, 13.0, "is")),
+        segment(word(29.0, 29.5, "thank"), word(29.6, 30.0, "you"))]})
+    assert firstcut.main(["pauses", str(root)]) == 0
+    # Camera A's transcript is now the recorder's words, on camera A's clock: the take at 10 s is gone.
+    placed = read_json(transcripts / "cam A.json")
+    assert placed["words_from"] == str(zoom) and placed["segments"][1]["start_s"] == 12.0
+    assert firstcut.main(["build", str(root)]) == 0
+
+    cut = xmeml.read_timeline(root / "out" / "first-cut.xml")
+    assert [t["id"] for t in cut["tracks"]] == ["V1", "A1", "A2", "A3"]
+    assert {c["name"] for c in cut["tracks"][1]["clips"]} == {"zoom.wav"}
+    assert cut["tracks"][1]["clips"][0]["source_in_s"] == pytest.approx(3.75, abs=0.05)   # 4.75 on camera A
+    assert {c["name"] for c in cut["tracks"][2]["clips"]} == {"cam A.mp4"}             # spare, switched off
+    assert "Sound: zoom.wav on A1. cam A.mp4's own sound is kept on A2 and A3, switched off." in \
+        (root / "out" / "first-cut-report.md").read_text(encoding="utf-8")
+
+    # A round reads the words through A1, the recorder, without transcribing anything again.
+    assert video.main(["start-round", str(root)]) == 0
+    job = root / ".work" / "round-1"
+    assert xmeml.main(["read", str(job), str(root / "out" / "first-cut.xml")]) == 0
+    assert words.main(["map", str(root), str(job)]) == 0
+    assert [s["text"] for s in read_json(job / "transcript.json")["segments"]] == ["مرحبا بكم", "the force is", "thank you"]
+
+
 def run_round(root, library, number, round_comments, lanes):
     assert video.main(["start-round", str(root)]) == 0
     job = root / ".work" / f"round-{number}"

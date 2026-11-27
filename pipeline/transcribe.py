@@ -24,9 +24,26 @@ def extract_audio(media: Path, out_wav: Path) -> None:
         raise ValueError(f"{media}: no usable audio could be read from this file")
 
 
+def _add_cuda_libraries() -> None:
+    """On Windows, let the speech model find the CUDA libraries pip installed
+    (nvidia-cublas-cu12, nvidia-cudnn-cu12). They sit in site-packages/nvidia/*/bin,
+    which Windows does not search on its own."""
+    if sys.platform != "win32":
+        return
+    import os
+    import site
+
+    for root in site.getsitepackages():
+        for folder in sorted((Path(root) / "nvidia").glob("*/bin")):
+            os.add_dll_directory(str(folder))
+            os.environ["PATH"] = f"{folder}{os.pathsep}{os.environ.get('PATH', '')}"
+
+
 def _load_model(name: str, device: str = "auto"):
     from faster_whisper import WhisperModel
 
+    if device != "cpu":
+        _add_cuda_libraries()
     if device == "cpu":
         return WhisperModel(name, device="cpu", compute_type="int8")
     return WhisperModel(name, device=device)
@@ -84,6 +101,7 @@ def transcribe(media: Path, language: str, model_name: str = "large-v3") -> dict
         # the model starts working. The CPU is slower but always there.
         if not _gpu_libraries_missing(error):
             raise
+        print(f"the graphics card could not be used ({error}); transcribing on the CPU, which is slower")
         return _run_model(_load_model(model_name, "cpu"), samples, language)
 
 

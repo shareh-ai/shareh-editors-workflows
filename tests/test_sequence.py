@@ -51,6 +51,23 @@ def test_write_sequence_describes_each_file_once(tmp_path):
     assert len(read_timeline(out)["tracks"]) == 2          # mono: one audio track
 
 
+def test_spare_sound_goes_on_its_own_tracks_switched_off(tmp_path):
+    out = tmp_path / "seq.xml"
+    zoom = "D:/raw/zoom.wav"
+    write_sequence(out, "Test", 25.0, 1920, 1080,
+                   video=[{"path": A["path"], "start_s": 0.0, "end_s": 10.0, "source_in_s": 5.0}],
+                   audio=[{"path": zoom, "start_s": 0.0, "end_s": 10.0, "source_in_s": 2.0, "channels": 1,
+                           "picture": False}],
+                   spare_audio=[{"path": A["path"], "start_s": 0.0, "end_s": 10.0, "source_in_s": 5.0, "channels": 2}])
+    timeline = read_timeline(out)
+    assert [t["id"] for t in timeline["tracks"]] == ["V1", "A1", "A2", "A3"]
+    assert [t["clips"][0]["source_path"] for t in timeline["tracks"]] == [A["path"], zoom, A["path"], A["path"]]
+    tracks = ET.parse(out).getroot().find("sequence/media/audio").findall("track")
+    assert [t.find("clipitem").findtext("enabled") for t in tracks] == ["TRUE", "FALSE", "FALSE"]
+    zoom_file = next(f for f in ET.parse(out).getroot().iter("file") if f.findtext("name") == "zoom.wav")
+    assert zoom_file.find("media/video") is None and zoom_file.findtext("media/audio/channelcount") == "1"
+
+
 def test_write_sequence_refuses_overlapping_clips_on_the_track(tmp_path):
     with pytest.raises(ValueError, match="overlap"):
         write_sequence(tmp_path / "x.xml", "T", 25.0, 1920, 1080,

@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from pipeline.firstcut import (envelope, find_offset, find_pauses, first_cut_clips, keep_ranges,
-                               plan_cameras)
+                               plan_cameras, sound_clips, words_on_camera)
 
 
 def noise(seconds, seed):
@@ -110,3 +110,33 @@ def test_a_camera_that_was_not_recording_then_falls_back_to_the_first_camera():
     video, _, notes = first_cut_clips(SOURCES, [(50.0, 70.0, 1)])        # cam B ends at its own 60 s = 55 s
     assert video[0]["path"].endswith("cam A.mp4") and video[0]["source_in_s"] == 50.0
     assert notes == ["cam B.mp4 was not recording from 00:50 to 01:10; used cam A.mp4"]
+
+
+RECORDER = {"path": "D:/raw/zoom.wav", "offset_s": -3.0, "duration_s": 40.0, "channels": 1}
+
+
+def test_sound_comes_from_the_recorder_at_its_own_time():
+    _, camera_sound, _ = first_cut_clips(SOURCES, [(10.0, 20.0, 0), (30.0, 35.0, 0)])
+    clips, notes = sound_clips(camera_sound, RECORDER)       # the recorder started 3 s after camera A
+    assert [(c["path"], c["start_s"], c["end_s"], c["source_in_s"], c["channels"]) for c in clips] == [
+        ("D:/raw/zoom.wav", 0.0, 10.0, 7.0, 1), ("D:/raw/zoom.wav", 10.0, 15.0, 27.0, 1)]
+    assert all(c["picture"] is False for c in clips) and notes == []
+
+
+def test_where_the_recorder_was_not_running_the_camera_sound_stays():
+    _, camera_sound, _ = first_cut_clips(SOURCES, [(1.0, 5.0, 0), (40.0, 50.0, 0)])
+    clips, notes = sound_clips(camera_sound, RECORDER)       # before it started, and after it stopped (43 s)
+    assert [c["path"] for c in clips] == ["D:/raw/cam A.mp4", "D:/raw/cam A.mp4"]
+    assert notes == ["zoom.wav was not recording from 00:01 to 00:05; used the camera's sound there",
+                     "zoom.wav was not recording from 00:40 to 00:50; used the camera's sound there"]
+
+
+def test_recorder_words_move_to_the_camera_clock_and_stop_where_the_camera_stops():
+    heard = {"source": "D:/raw/zoom.wav", "language": "ar", "segments": [
+        {"start_s": 1.0, "end_s": 2.0, "text": "a b", "words": words((1.0, 1.5), (1.6, 2.0))},
+        {"start_s": 9.0, "end_s": 12.0, "text": "c d", "words": words((9.0, 9.5), (11.0, 12.0))}]}
+    placed = words_on_camera(heard, offset_s=-1.0, duration_s=12.5, camera_path="D:/raw/cam A.mp4")
+    assert placed["source"] == "D:/raw/cam A.mp4" and placed["words_from"] == "D:/raw/zoom.wav"
+    assert [[(w["start_s"], w["end_s"]) for w in s["words"]] for s in placed["segments"]] == [
+        [(2.0, 2.5), (2.6, 3.0)], [(10.0, 10.5), (12.0, 12.5)]]   # the last word is cut where the camera stops
+    assert words_on_camera(heard, offset_s=-1.0, duration_s=11.0, camera_path="x")["segments"][1]["text"] == "w"

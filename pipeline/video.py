@@ -20,6 +20,7 @@ from pipeline.job import read_json, utf8_stdout, write_json
 
 FOLDERS = ("1-raw", "2-assets", "4-comments", "5-final", "out", ".work")
 VIDEO_TYPES = {".mp4", ".mov", ".mxf", ".mkv", ".avi", ".m4v"}
+SOUND_TYPES = {".wav", ".mp3", ".m4a", ".aif", ".aiff", ".flac"}   # a separate sound recorder
 NOTES = """# Notes for this video
 
 Fill these in before the first cut. Claude never invents a name or a title.
@@ -57,6 +58,13 @@ def raw_files(video: Path) -> list[Path]:
     return _videos_in(Path(video) / "1-raw")
 
 
+def sound_files(video: Path) -> list[Path]:
+    """Recordings from a separate sound recorder in 1-raw/, such as a Zoom."""
+    folder = Path(video) / "1-raw"
+    return sorted((p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in SOUND_TYPES),
+                  key=lambda p: p.name.lower()) if folder.is_dir() else []
+
+
 def _rounds(video: Path) -> list[int]:
     found = []
     for path in (Path(video) / "out").glob("round-*.xml"):
@@ -78,7 +86,7 @@ def latest_timeline(video: Path) -> Path | None:
 
 def status(video: Path) -> dict:
     video = Path(video)
-    raw = [p.name for p in raw_files(video)]
+    raw = [p.name for p in raw_files(video) + sound_files(video)]
     rounds = _rounds(video)
     final = [p.name for p in _videos_in(video / "5-final")]
     latest = latest_timeline(video)
