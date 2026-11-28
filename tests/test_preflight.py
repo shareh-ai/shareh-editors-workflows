@@ -15,7 +15,13 @@ def good_config(tmp_path):
     library.mkdir()
     jobs = tmp_path / "jobs"
     jobs.mkdir()
-    return Config(asset_library=library, videos_dir=jobs, language="ar")
+    refs = {}
+    for key, name in (("first_cut_reference_dir", "first cut"), ("final_reference_dir", "final")):
+        folder = tmp_path / "references" / name
+        folder.mkdir(parents=True)
+        (folder / f"{name}.mp4").write_bytes(b"x")
+        refs[key] = folder
+    return Config(asset_library=library, videos_dir=jobs, language="ar", **refs)
 
 
 def by_name(results):
@@ -24,7 +30,44 @@ def by_name(results):
 
 def test_all_checks_reported_in_order(good_config):
     names = [c.name for c in run_checks(good_config)]
-    assert names == ["python", "ffmpeg", "ffprobe", "whisper", "asset_library", "disk_space"]
+    assert names == ["python", "ffmpeg", "ffprobe", "whisper", "asset_library", "disk_space",
+                     "house_media", "first_cut_reference", "final_reference"]
+
+
+def test_the_reference_folders_pass_with_a_video_in_each(good_config):
+    results = by_name(run_checks(good_config))
+    assert results["first_cut_reference"].ok and "first cut.mp4" in results["first_cut_reference"].detail
+    assert results["final_reference"].ok
+
+
+@pytest.mark.parametrize("problem", ["not set", "missing", "empty", "only other files"])
+def test_a_reference_folder_that_is_not_set_missing_or_without_a_video_fails(good_config, tmp_path, problem):
+    folder = tmp_path / "refs"
+    if problem in ("empty", "only other files"):
+        folder.mkdir()
+    if problem == "only other files":
+        (folder / "notes.txt").write_text("x", encoding="utf-8")
+        (folder / "sub").mkdir()
+        (folder / "sub" / "deep.mp4").write_bytes(b"x")
+    cfg = replace(good_config, final_reference_dir=None if problem == "not set" else folder)
+    result = by_name(run_checks(cfg))["final_reference"]
+    assert not result.ok
+    assert "final_reference_dir" in result.fix or "put at least one" in result.fix
+    assert by_name(run_checks(cfg))["first_cut_reference"].ok
+
+
+def test_load_config_reads_the_reference_folders_and_an_old_file_still_loads(tmp_path):
+    path = tmp_path / "config.json"
+    base = {"asset_library": "D:/a", "videos_dir": "D:/v", "language": "ar"}
+    path.write_text(json.dumps(base), encoding="utf-8")
+    assert load_config(path).final_reference_dir is None
+    path.write_text(json.dumps({**base, "first_cut_reference_dir": "D:/refs/first",
+                                "final_reference_dir": "D:/refs/final"}), encoding="utf-8")
+    cfg = load_config(path)
+    assert cfg.first_cut_reference_dir == Path("D:/refs/first") and cfg.final_reference_dir == Path("D:/refs/final")
+    path.write_text(json.dumps({**base, "final_reference_dir": " "}), encoding="utf-8")
+    with pytest.raises(ValueError, match="final_reference_dir"):
+        load_config(path)
 
 
 def test_missing_ffmpeg_fails_with_install_instruction(good_config, monkeypatch):
@@ -58,7 +101,7 @@ def test_low_disk_space_fails(good_config, monkeypatch):
 
 def test_one_failing_check_does_not_stop_the_others(good_config, monkeypatch):
     monkeypatch.setattr("shutil.which", lambda name: None)
-    assert len(run_checks(good_config)) == 6
+    assert len(run_checks(good_config)) == 9
 
 
 def test_load_config_reads_paths_and_defaults(tmp_path):
@@ -86,6 +129,7 @@ def test_main_prints_each_check_and_exits_1_on_failure(good_config, tmp_path, mo
     code = main([str(path)])
     out = capsys.readouterr().out.splitlines()
     assert code == 1
-    assert len(out) == 6
+    assert len(out) == 9
+    assert out[-1].startswith("FAIL  final_reference")
     assert out[0].startswith("OK    python")
     assert out[1].startswith("FAIL  ffmpeg") and "-> winget install" in out[1]

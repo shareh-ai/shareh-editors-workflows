@@ -17,6 +17,8 @@ Read `docs/plan-format.md` first. Then read, in the job folder: `plan.json`, `co
 
 The timeline file cannot carry a look. Your entries become markers on the timeline and lines in the editor's report: which LUT, from when to when.
 
+The house look is not part of this workflow: the team grades in one click in their editor (the editor said so on 2026-11-27), so a comment that the picture is flat, dull or does not match is answered with `human_only`, note "graded by the team". (Earlier design, unused: when `style/grade.json` exists, the first cut already wrote one LUT per camera into the video's `out/looks/` (`pipeline.grade match`), bringing each camera's exposure, contrast and saturation to the team's finished videos, and the editor applies those to the camera clips. A comment that says the picture is flat, dull or does not match the other videos is answered by those LUTs: if `out/looks/` exists, say so in your reply and write nothing; if it does not, report the comment as `human_only` with the note "make the house LUTs: pipeline.grade match".
+
 ## Write
 
 `lanes/colour.json` in the job folder: a list of entries, ids starting with `l`. Write `[]` if nothing is needed.

@@ -14,12 +14,13 @@ LANES = ("cuts", "graphics", "sound", "colour")
 
 OPS: dict[str, set[str]] = {
     "cuts": {"remove_range", "trim", "switch_camera"},
-    "graphics": {"place_mogrt", "place_image", "place_shot"},
+    "graphics": {"place_mogrt", "place_image", "place_shot", "place_board", "place_title"},
     "sound": {"place_sound", "set_gain"},
     "colour": {"apply_lut"},
 }
 
-NO_ASSET_OPS = {"remove_range", "trim", "switch_camera", "set_gain"}
+NO_ASSET_OPS = {"remove_range", "trim", "switch_camera", "set_gain", "place_board", "place_title"}
+NEEDS_END_OPS_DRAWN = {"place_board", "place_title"}     # a drawn picture has no length of its own
 NEEDS_END_OPS = {"remove_range"}
 STATUSES = ("planned", "asset_missing", "unclear", "human_only")
 CONFIDENCES = ("sure", "check")
@@ -84,7 +85,7 @@ def _entry_errors(entry: object, position: int, seen: set[str], comment_ids: set
     elif start > duration_s:
         errors.append(f"{who}: starts at {start}s, timeline ends at {duration_s}s")
     if end is None:
-        if op in NEEDS_END_OPS:
+        if op in NEEDS_END_OPS or op in NEEDS_END_OPS_DRAWN:
             errors.append(f"{who}: op {op} needs an end time")
     elif end < start:
         errors.append(f"{who}: ends at {end}s before it starts at {start}s")
@@ -98,8 +99,136 @@ def _entry_errors(entry: object, position: int, seen: set[str], comment_ids: set
     elif asset not in asset_ids:
         errors.append(f"{who}: asset {asset} is not in the catalog")
 
+    errors += _drawn_errors(who, op, entry.get("params"), asset_ids)
     if entry["confidence"] not in CONFIDENCES:
         errors.append(f"{who}: confidence {entry['confidence']} is not {' or '.join(CONFIDENCES)}")
+    return errors
+
+
+def _drawn_errors(who: str, op: str, params: object, asset_ids: set[str]) -> list[str]:
+    """A board state or a title is drawn by the round: check its description before anything is drawn."""
+    if op not in ("place_board", "place_title"):
+        return []
+    if not isinstance(params, dict):
+        return [f"{who}: {op} needs params describing what to draw"]
+    errors = []
+    if op == "place_title":
+        style = params.get("style", "banner")
+        if style == "tags":
+            items = params.get("items")
+            if not isinstance(items, list) or not items or not all(isinstance(i, str) and i.strip() for i in items):
+                errors.append(f"{who}: a tags title needs items, a list of the terms")
+            elif len(items) > len(TAG_SLOTS):
+                errors.append(f"{who}: a run holds at most three tags, one per slot; start a new run")
+            slots = params.get("slots")
+            if slots is not None and (not isinstance(slots, list) or len(set(slots)) != len(slots)
+                                      or not set(slots) <= set(TAG_SLOTS)
+                                      or (isinstance(items, list) and len(slots) < len(items))):
+                errors.append(f"{who}: slots must list right, middle and left, each once, one per tag")
+            elif slots and slots[0] != "right":
+                errors.append(f"{who}: the first tag of a run goes in the right slot")
+        elif not isinstance(params.get("text"), str) or not params["text"].strip():
+            errors.append(f"{who}: a title needs its text")
+    else:
+        pictures, texts = params.get("pictures", []), params.get("texts", [])
+        if not isinstance(pictures, list) or not isinstance(texts, list):
+            errors.append(f"{who}: a board's pictures and texts must be lists")
+            return errors
+        layout_errors, has_layout_content = _layout_errors(who, params, asset_ids)
+        errors += layout_errors
+        if not pictures and not texts and not has_layout_content:
+            errors.append(f"{who}: a board state needs at least one picture or text")
+        for picture in pictures:
+            if not isinstance(picture, dict) or picture.get("asset_id") not in asset_ids:
+                errors.append(f"{who}: board picture {picture.get('asset_id') if isinstance(picture, dict) else picture!r} "
+                              f"is not in the catalog")
+        for text in texts:
+            if not isinstance(text, dict) or not isinstance(text.get("text"), str) or not text["text"].strip():
+                errors.append(f"{who}: every board text needs its text")
+    return errors
+
+
+TAG_SLOTS = ("right", "middle", "left")
+LAYOUTS = ("tree", "definition", "list")
+HEADING_COLOURS = ("green", "lime", "gold")
+
+
+def _texts(value) -> bool:
+    return isinstance(value, list) and all(isinstance(v, str) and v.strip() for v in value)
+
+
+def _layout_errors(who: str, params: dict, asset_ids: set[str]) -> tuple[list[str], bool]:
+    """A text board (tree, definition, list): check it, and say whether it holds anything to draw."""
+    layout = params.get("layout")
+    if layout is None:
+        return [], False
+    if layout not in LAYOUTS:
+        return [f"{who}: layout {layout} is not one of {', '.join(LAYOUTS)}"], False
+    errors = []
+    heading = params.get("heading")
+    if heading is not None and (not isinstance(heading, str) or not heading.strip()):
+        errors.append(f"{who}: a board's heading must be text")
+    if params.get("heading_colour", "green") not in HEADING_COLOURS:
+        errors.append(f"{who}: heading_colour must be one of {', '.join(HEADING_COLOURS)}")
+    if "keys" in params and not _texts(params["keys"]):
+        errors.append(f"{who}: keys must be a list of the words to colour")
+    content = bool(heading)
+    if layout == "tree":
+        branches = params.get("branches", [])
+        slots = params.get("slots", 3)
+        if slots not in (2, 3):
+            errors.append(f"{who}: a tree has 2 or 3 branches: slots must be 2 or 3")
+            slots = 3
+        if not isinstance(branches, list):
+            return errors + [f"{who}: a tree's branches must be a list"], content
+        if len(branches) > slots:
+            errors.append(f"{who}: a tree with {slots} slots holds at most {slots} branches")
+        for branch in branches:
+            if not isinstance(branch, dict) or not isinstance(branch.get("text"), str) or not branch["text"].strip():
+                errors.append(f"{who}: every branch needs its text")
+                continue
+            if branch.get("picture") is not None and branch["picture"] not in asset_ids:
+                errors.append(f"{who}: branch picture {branch['picture']} is not in the catalog")
+            if "keys" in branch and not _texts(branch["keys"]):
+                errors.append(f"{who}: a branch's keys must be a list of the words to colour")
+        content = content or bool(branches)
+    elif layout == "definition":
+        lines, relation = params.get("lines", []), params.get("relation")
+        if not isinstance(lines, list) or not all(isinstance(v, str) and v.strip() for v in lines):
+            errors.append(f"{who}: a definition's lines must be a list of text")
+            lines = []
+        if relation is not None and (not isinstance(relation, dict) or not all(
+                isinstance(relation.get(k), str) and relation[k].strip() for k in ("from", "to") if k in relation)
+                or not (relation.get("from") or relation.get("to"))):
+            errors.append(f"{who}: a relation is {{\"from\": text, \"to\": text, \"circle\"?: true}}")
+        if len(lines) > (3 if relation else 4):
+            errors.append(f"{who}: a definition holds at most {3 if relation else 4} lines"
+                          f"{' with a relation under them' if relation else ''}: it would run off the slate")
+        content = content or bool(lines) or bool(relation)
+    else:
+        items = params.get("items", [])
+        if not isinstance(items, list) or not all(isinstance(v, str) and v.strip() for v in items):
+            errors.append(f"{who}: a list's items must be a list of text")
+            items = []
+        if len(items) > 6:
+            errors.append(f"{who}: a list holds at most 6 lines: it would run off the slate")
+        content = content or bool(items)
+    return errors, content
+
+
+def _title_collisions(entries: list) -> list[str]:
+    """Banners and tags share the band at the bottom of the frame (a banner's bottom edge at 88-93 %, the
+    tag slots at 78-89 %): two titles up at once would cover each other."""
+    titles = sorted((e for e in entries if isinstance(e, dict) and e.get("op") == "place_title"
+                     and _is_time(e.get("start_s")) and _is_time(e.get("end_s"))), key=lambda e: e["start_s"])
+    errors = []
+    for i, a in enumerate(titles):
+        for b in titles[i + 1:]:
+            if b["start_s"] >= a["end_s"] - 0.02:
+                break
+            errors.append(f"entry {b.get('id')} (comment {b.get('comment_id')}): starts at {b['start_s']}s while "
+                          f"{a.get('id')} is still up (to {a['end_s']}s): banners and tags share the bottom of the "
+                          f"frame, so only one title (or one run of tags) can be up at a time")
     return errors
 
 
@@ -123,6 +252,8 @@ def validate_plan(plan: object, comment_ids: set[str], asset_ids: set[str], dura
     seen: set[str] = set()
     for position, entry in enumerate(entries, start=1):
         errors.extend(_entry_errors(entry, position, seen, comment_ids, asset_ids, duration_s))
+
+    errors.extend(_title_collisions(entries))
 
     answered = {entry["comment_id"] for entry in entries
                 if isinstance(entry, dict) and isinstance(entry.get("comment_id"), str)}

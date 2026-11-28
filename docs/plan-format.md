@@ -74,12 +74,26 @@ Comment `status`:
 | cuts | `remove_range` | the part to cut out; the gap closes. Both required | none | `{}` |
 | cuts | `trim` | same as `remove_range`, for shaving a clip's start or end | none | `{}` |
 | cuts | `switch_camera` | the stretch to show from another camera | none | `{"camera": "<track id or camera name from timeline.json>"}` |
+| graphics | `place_board` | one board state, from its first word to the next state | none (pictures name their asset) | a text board: `{"layout": "tree\|definition\|list", ...}` (see below); or a picture board: `{"pictures": [{"asset_id", "x", "y", "w", "tint"?}], "lines": [{"from": [x, y], "to": [x, y], "colour"?}], "texts": [{"style": "label\|box\|heading\|lines\|rich", "text", "x", "y", "anchor"?}], "boxes"?: [{"x0", "y0", "x1", "y1"}], "beam"?: {"from", "to"}, "strokes"?: [{"kind": "line\|arrow", "points": [[x, y], ...], "head"?: true}]}`, drawn on the house board; a picture may carry `"frame": "white"`. Positions are fractions of the frame. A layout may also carry any of the picture board's lists |
+| graphics | `place_title` | when it shows, entrance and exit included | none | `{"style": "banner", "text": ...}` (a newline for two lines; "←" draws the blue relation arrow) or `{"style": "tags", "items": [...], "slots"?: ["right", "left", "middle"]}` (at most three; the first always right), drawn in the house style over the presenter or over B-roll, never over a board. Banners and tags share the bottom of the frame: only one title is up at a time |
 | graphics | `place_mogrt` | when it appears and disappears | kind `mogrt` | `{"text": {"<field name>": "<value>"}}` |
 | graphics | `place_image` | when it appears and disappears | kind `image` | `{}` |
-| graphics | `place_shot` | where it starts; `end_s` null uses the shot's full length | kind `shot` | `{}` |
+| graphics | `place_shot` | where it starts; `end_s` null uses the shot's full length | kind `shot` | `{}`, or `{"source_in_s": 120.5}` to start that far into the shot's file (one moment of a long animation) |
 | sound | `place_sound` | where it starts; `end_s` null plays it whole | kind `sound` | `{}` or `{"gain_db": -6}` |
 | sound | `set_gain` | the stretch to make louder or quieter | none | `{"gain_db": -6}` |
 | colour | `apply_lut` | the stretch to grade | kind `lut` | `{}` |
+
+### Text boards
+
+`place_board` params with a `layout` describe a text board as the finished lessons build it; each state lists what is up so far, and the round keeps every element in its place from one state to the next.
+
+| layout | params | what it draws |
+|---|---|---|
+| `tree` | `"heading"`, `"heading_colour"?` (`green` default, `lime`, `gold`), `"slots"`: 2 or 3 (how many branches the finished tree has), `"branches": [{"text", "keys"?, "colour"?: "term\|lime", "line_colours"?: ["term", "term"], "picture"?: "<asset id>", "picture_w"?: 0.17}]` | the heading at the top centre with a white hand-drawn underline, a white arrow down to each branch; the first branch at the right. A branch's first line in its colour (orange-gold `term` by default) and the lines under it white; with `keys`, only those words coloured. A picture under the branch |
+| `definition` | `"heading"`, `"heading_colour"?` (`lime` default), `"lines": [...]` (up to 4, or 3 with a relation), `"keys"?: [...]`, `"key_colour"?: "green"`, `"relation"?: {"from", "to", "circle"?: true}` | the heading with its underline, white sentences with the key words in green, then the relation: an orange-gold term, a white hand-drawn arrow, a lime term, circled |
+| `list` | `"heading"`, `"heading_colour"?` (`green` default), `"items": [...]` (up to 6), `"keys"?: [...]` | the heading right-aligned with its underline, the items right-aligned in orange-gold, one under the other |
+
+Colours: headings green #6AFB03, lime #E7FC01 or gold #FACC6A; terms and list lines orange-gold #FAB452; key words green #18F118; body, arrows and underlines white.
 
 ## Checking your work
 

@@ -130,15 +130,38 @@ def finish_round(video: Path, number: int) -> list[Path]:
         raise FileNotFoundError(f"round {number} has not written its timeline yet")
     handed = [video / "out" / f"round-{number}.xml"]
     shutil.copyfile(timeline, handed[0])
-    if (job / "report.md").is_file():
-        handed.append(video / "out" / f"round-{number}-report.md")
-        shutil.copyfile(job / "report.md", handed[1])
+    for name, out in (("report.md", f"round-{number}-report.md"),
+                      ("reference-review.md", f"round-{number}-reference-review.md")):
+        if (job / name).is_file():
+            handed.append(video / "out" / out)
+            shutil.copyfile(job / name, handed[-1])
     return handed
 
 
+HOUSE_ASSETS = Path(__file__).resolve().parent.parent / ".claude" / "skills" / "shareh-house-style" / "assets"
+HOUSE_NOTES = {
+    "board/board-plate.png": "The house board: the empty slate in its gold frame, full screen. Every board state is "
+                             "drawn on it (place_board does this). Taken from a finished video until the team's "
+                             "original board file is in the library.",
+    "sfx/whoosh.wav": "Whoosh (CC0, see assets/sfx/CREDITS.md) for a switch between the presenter, a full-screen "
+                      "board and B-roll, about -18 dB. The editor's choice: the finished videos do not confirm effects.",
+    "sfx/swoosh-short.wav": "A shorter, lighter swoosh (CC0) for the same switches when the whoosh feels too big.",
+    "sfx/pop.wav": "Soft pop (CC0) when a banner or tag arrives, about -22 dB. The editor's choice; never on every "
+                   "board element.",
+    "sfx/pop-in.wav": "Tiny pop (CC0) for each element appearing on a board (arrow, label, picture, highlight), "
+                      "about -28 dB, well under the voice. The editor asked for these on 2026-11-27.",
+}
+
+
 def scan_assets(library: Path, video: Path, previous: list[dict] | None = None) -> list[dict]:
-    """The shared library plus this video's own assets, whose ids start with video/."""
+    """The shared library, the house assets (ids start with house/, see the shareh-house-style skill),
+    and this video's own assets (ids start with video/)."""
     catalog = scan_library(library, previous)
+    if HOUSE_ASSETS.is_dir():
+        for asset in scan_library(HOUSE_ASSETS):
+            asset["use_when"] = HOUSE_NOTES.get(asset["id"], "house asset")
+            asset["id"] = "house/" + asset["id"]
+            catalog.append(asset)
     own_folder = Path(video) / "2-assets"
     notes = {row["id"]: row.get("use_when", "") for row in previous or []
              if isinstance(row, dict) and isinstance(row.get("id"), str)}

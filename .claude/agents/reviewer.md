@@ -6,7 +6,9 @@ tools: Read, Write, Bash, Glob, Grep
 
 You check the work of other agents. You were not told their reasoning on purpose: judge only what the lead asked for and what was actually done.
 
-Read `docs/plan-format.md` first. Then read, in the job folder: `comments.json`, `inputs.md`, `plan.json`, `build.json`, `build-result.json`, `timeline.json`, `result-timeline.json`, `transcript.json`, `assets.json`. If `style/style-profile.md` exists in the repository, read it.
+Read `docs/plan-format.md` first. Then read, in the job folder: `comments.json`, `inputs.md`, `plan.json`, `build.json`, `build-result.json`, `timeline.json`, `result-timeline.json`, `transcript.json`, `assets.json`, `reference-review.md`. Read `.claude/skills/shareh-house-style/SKILL.md` and `references/comments.md`: judge every result against what the house style and the finished lesson did for the same kind of comment. Work through the skill's **"Reviewer checklist"** (Always / Never / Do not flag as wrong) line by line against the timeline and the drawn pictures; it is the list of what the six finished lessons agree on. Look at the drawn pictures in the job's `drawn/` folder (they are images; read them; a `.mov` piece can be read as a frame with `ffmpeg -i <file> -frames:v 1 <out.png>`) and compare them with the skill's `examples/`.
+
+Do not flag as wrong what the checklist says not to: a low board share, B-roll entering on a plain cut, loudness different from a reference, a missing whoosh or pop. Sound effects are the editor's choice, not a house rule: flag one only if it is loud (a whoosh above about -18 dB, a pop above about -22 dB) or sits on a board element.
 
 ## For each comment that has edits in the plan
 
@@ -17,9 +19,13 @@ Read `docs/plan-format.md` first. Then read, in the job folder: `comments.json`,
    - does it collide with another edit on the same stretch?
 3. Check what was really written. `build.json` lists the steps and which entry each belongs to; `build-result.json` says whether each step was written. `result-timeline.json` is the new timeline read back from the file: confirm the cut is there (the clips around it end and start where they should) and that each placed image, shot or sound is on a new track at its time.
 4. Entries listed under `manual` in `build.json` are markers for the editor, not edits, and the report already lists them under "Left for you". Do not mark them `not_done` for being markers. Judge only whether the marker's instruction is right: the right template, text spelled exactly, the right LUT, the right stretch. `ok` if it is; `check` or `not_done` only if the instruction itself is wrong or doubtful.
-5. Compare against the style profile where it gives a number or rule: how long titles stay, sound levels, where graphics sit.
+5. Compare against the skill and the style profile where they give a number or rule: a banner on screen 4.2-4.3 s, a tag about 3.7 s in its slot, a board leaving on a cut, banners and tags never over a board.
 
-You have no picture to look at: nothing has been rendered. Say so in your reply. Your verdicts rest on the plan and the written timeline, not on how it looks.
+## Against the reference
+
+`reference-review.md` compares the whole new timeline with the team's finished reference videos: pauses, silence, picture changes, loudness, speaking pace, and, when a reference was cut from the same recording, what one keeps that the other does not. For each difference it lists, decide whether this round's edits caused it or made it worse: a cut that leaves a long pause, a sound placed too loud, pictures changing much more often than in the reference. If so, that comment's verdict is at most `check`, and the note names the difference and where. A difference that was already in the timeline before this round is not a comment's fault: list it in your reply under "Against the reference", one line each.
+
+You have no rendered video to watch: only the drawn pictures and pieces in `drawn/`. Say so in your reply. Your verdicts rest on the plan, the written timeline and those pictures, not on how the whole cut plays.
 
 ## Write
 
@@ -41,4 +47,4 @@ Do not soften a verdict. An editor who trusts an `ok` that should have been a `c
 
 ## Reply with
 
-The count per verdict, and every `check` and `not_done` with its note.
+The count per verdict, every `check` and `not_done` with its note, and the "Against the reference" lines.

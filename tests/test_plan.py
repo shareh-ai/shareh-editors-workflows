@@ -25,7 +25,7 @@ def valid_plan():
 def test_ops_are_fixed_per_lane():
     assert OPS == {
         "cuts": {"remove_range", "trim", "switch_camera"},
-        "graphics": {"place_mogrt", "place_image", "place_shot"},
+        "graphics": {"place_mogrt", "place_image", "place_shot", "place_board", "place_title"},
         "sound": {"place_sound", "set_gain"},
         "colour": {"apply_lut"},
     }

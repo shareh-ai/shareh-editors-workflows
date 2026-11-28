@@ -135,13 +135,33 @@ def compile_plan(plan: dict, assets: list[dict], apply_cuts: bool = True, fps: f
             fields = "; text: " + ", ".join(f"{k} = {v}" for k, v in text.items()) if text else ""
             marker(entry, span, f"MOGRT: {names[entry['asset_id']]}",
                    f"place {paths[entry['asset_id']]} {_between(span)}{fields}")
+        elif op in ("place_board", "place_title"):
+            spec = dict(params)
+            if op == "place_board":
+                spec["pictures"] = [{**p, "path": paths.get(p.get("asset_id"))} for p in params.get("pictures", [])]
+                if isinstance(params.get("branches"), list):           # a tree board's pictures under its branches
+                    spec["branches"] = [{**b, "path": paths.get(b.get("picture"))} if isinstance(b, dict) and b.get("picture")
+                                        else b for b in params["branches"]]
+            steps.append({"action": "place_drawn", "kind": "board" if op == "place_board" else "title",
+                          "entry_ids": [entry["id"]], "start_s": span[0], "end_s": span[1],
+                          "path": None, "track": "graphics", "params": spec})
         else:
             action, track = PLACEMENTS[op]
             steps.append({"action": action, "entry_ids": [entry["id"]], "start_s": span[0], "end_s": span[1],
                           "path": paths.get(entry["asset_id"]), "track": track, "params": params})
 
     numbered = [{"n": n, **step} for n, step in enumerate(steps, start=1)]
-    return {"steps": numbered, "manual": manual, "removed_s": sum(end - start for start, end in removed)}
+    # Hand work that remains on an edit that was made ("animate the hole opening") goes in the
+    # timeline as a marker too, so the editor finds it where it belongs, not only in the report.
+    notes = []
+    for entry in entries:
+        if entry.get("confidence") == "check" and entry.get("note") and entry["op"] not in ("remove_range", "trim"):
+            span = _span(entry["start_s"], entry["end_s"], removed)
+            if span is not None:
+                notes.append({"entry_id": entry["id"], "start_s": span[0], "end_s": span[1],
+                              "label": "Check", "reason": entry["note"]})
+    return {"steps": numbered, "manual": manual, "notes": notes,
+            "removed_s": sum(end - start for start, end in removed)}
 
 
 def main(argv: list[str]) -> int:

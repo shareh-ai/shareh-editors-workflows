@@ -1,10 +1,9 @@
-"""Writing a timeline from scratch, and the two things built on it: YouTube joins and reels."""
+"""Writing a timeline from scratch, and the YouTube join built on it. (Reels: tests/test_reels.py.)"""
 
 import xml.etree.ElementTree as ET
 
 import pytest
 
-from pipeline.reels import build_reel
 from pipeline.sequence import write_sequence
 from pipeline.xmeml import read_timeline
 from pipeline.youtube import build_joined
@@ -49,6 +48,21 @@ def test_write_sequence_describes_each_file_once(tmp_path):
     files = [f for f in ET.parse(out).getroot().iter("file") if f.find("pathurl") is not None]
     assert len(files) == 1
     assert len(read_timeline(out)["tracks"]) == 2          # mono: one audio track
+
+
+def test_every_clip_states_the_whole_file_length_so_resolve_does_not_freeze(tmp_path):
+    # Resolve takes a file's length from the timeline. If the first clip of a file ends at 10 s and
+    # says so, a later clip from 30 s in shows a frozen frame.
+    out = tmp_path / "seq.xml"
+    write_sequence(out, "Test", 25.0, 1920, 1080,
+                   video=[{"path": A["path"], "start_s": 0.0, "end_s": 5.0, "source_in_s": 5.0, "media_s": 100.0},
+                          {"path": A["path"], "start_s": 5.0, "end_s": 9.0, "source_in_s": 30.0, "media_s": 100.0},
+                          {"path": B["path"], "start_s": 9.0, "end_s": 12.0, "source_in_s": 40.0}],
+                   audio=[])
+    root = ET.parse(out).getroot()
+    files = {f.findtext("name"): f.findtext("duration") for f in root.iter("file") if f.find("pathurl") is not None}
+    assert files == {"درس 01.mp4": "2500", "lesson 02.mp4": "1075"}     # B's length unknown: at least its last frame
+    assert [c.findtext("duration") for c in root.iter("clipitem")] == ["2500", "2500", "1075"]
 
 
 def test_spare_sound_goes_on_its_own_tracks_switched_off(tmp_path):
@@ -101,21 +115,10 @@ def test_youtube_join_needs_at_least_two_videos(tmp_path):
         build_joined([A["path"]], tmp_path / "y.xml", "x", info_for)
 
 
-def test_reel_is_vertical_and_fills_the_height(tmp_path):
-    out = tmp_path / "reel.xml"
-    build_reel(A["path"], 30.0, 75.0, out, "Why the sky is blue", info_for)
-    root = ET.parse(out).getroot()
-    base = "sequence/media/video/format/samplecharacteristics/"
-    assert (root.findtext(base + "width"), root.findtext(base + "height")) == ("1080", "1920")
-    timeline = read_timeline(out)
-    assert timeline["name"] == "Why the sky is blue" and timeline["duration_s"] == 45.0
-    clip = timeline["tracks"][0]["clips"][0]
-    assert (clip["source_in_s"], clip["source_out_s"]) == (30.0, 75.0)
-    assert scales(out) == [pytest.approx(177.78, abs=0.01)]     # 1920 / 1080: the picture fills the height
-
-
-def test_reel_outside_the_video_is_refused(tmp_path):
-    with pytest.raises(ValueError, match="ends at"):
-        build_reel(A["path"], 90.0, 120.0, tmp_path / "r.xml", "x", info_for)
-    with pytest.raises(ValueError, match="longer than"):
-        build_reel(A["path"], 0.0, 100.0, tmp_path / "r.xml", "x", info_for, max_s=90.0)
+def test_a_reel_pick_is_moved_onto_the_words_so_none_is_cut():
+    from pipeline.reels import snap
+    words = [{"start_s": 10.0, "end_s": 10.5, "word": "a"}, {"start_s": 10.6, "end_s": 11.2, "word": "b"},
+             {"start_s": 12.0, "end_s": 12.8, "word": "c"}, {"start_s": 12.85, "end_s": 13.4, "word": "d"}]
+    assert snap(words, 10.8, 12.5) == (10.5, 12.85)       # starts inside "b", ends inside "c"
+    assert snap(words, 11.5, 13.0) == (11.85, 13.7)       # a gap before "c": a short lead, a breath after "d"
+    assert snap([], 3.0, 9.0) == (3.0, 9.0)

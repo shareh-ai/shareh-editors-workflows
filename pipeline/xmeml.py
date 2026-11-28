@@ -9,6 +9,7 @@ the right time, saying exactly what to drop there.
 """
 
 import copy
+import os
 import re
 import shutil
 import subprocess
@@ -320,7 +321,276 @@ def add_scale(item: ET.Element, percent: float) -> None:
 
 
 def _scale_to_fit(item: ET.Element, size: tuple[int, int], frame: tuple[int, int]) -> None:
+    """Fit a picture to the frame. One with the frame's own shape gets no scale at all: DaVinci Resolve
+    already fits every clip to the timeline, and a scale written here would shrink it a second time
+    (a 1920x1080 board in a 1280x720 timeline showed at two thirds of the screen)."""
+    if size[0] * frame[1] and abs(size[0] / size[1] - frame[0] / frame[1]) < 0.01:
+        return
     add_scale(item, scale_percent(size, frame))
+
+
+STILL_TYPES = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".psd", ".bmp", ".tga", ".exr", ".dpx"}
+DIGIT_WORDS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine")
+
+
+def still_name(name: str) -> str:
+    """A still's file name with no digits in it.
+
+    DaVinci Resolve reads a still whose name holds a number as one frame of a numbered image
+    sequence ("plate_2K.png" as frame 2 of "plate_#K.png"), asks for frames that do not exist,
+    and shows the picture as missing. A short number becomes words ("2" -> "two", "12" -> "one-two");
+    a longer one (a date) or a word mixing letters and digits ("7f06b119", "2K") is a tag and is dropped."""
+    stem, suffix = Path(name).stem, Path(name).suffix
+    words = []
+    dated = any(len(run) > 2 for run in re.findall(r"\d+", stem))      # "2026-11-05": a date, not a label
+    for word in re.split(r"([ _\-]+)", stem.replace("…", "-")):
+        if re.fullmatch(r"[ _\-]+", word):
+            words.append(word)
+        elif word.isdigit() and len(word) <= 2 and not dated:
+            words.append("-".join(DIGIT_WORDS[int(d)] for d in word))
+        elif re.search(r"\d", word):
+            continue
+        else:
+            words.append(word)
+    clean = re.sub(r"[ _\-]{2,}", lambda m: m.group(0)[0], "".join(words)).strip(" _-")
+    return (clean or "still") + suffix
+
+
+def _spelled(text: str) -> str:
+    """Digits as words, so a drawn picture's name never looks like a frame of an image sequence."""
+    return "-".join(DIGIT_WORDS[int(c)] if c.isdigit() else c for c in text).replace("--", "-")
+
+
+def _drawn_links(steps: list[dict], fps: float) -> dict:
+    """For each drawn step: the spec of the step it continues (the same board, or the same run of tags),
+    and whether the next one continues it. A board that continues glides into its next state instead
+    of leaving and coming back."""
+    drawn = sorted((s for s in steps if s.get("action") == "place_drawn" and s.get("end_s") is not None),
+                   key=lambda s: s["start_s"])
+    links = {}
+    for i, step in enumerate(drawn):
+        key = (step.get("entry_ids") or [""])[0]
+        def joins(a, b):
+            if a.get("kind") != b.get("kind") or abs(a["end_s"] - b["start_s"]) > 1.5 / fps:
+                return False
+            if a.get("kind") == "title":                         # only a run of tags builds on itself
+                return (a.get("params") or {}).get("style") == "tags" == (b.get("params") or {}).get("style")
+            return True
+        before = next((d for d in drawn if d is not step and joins(d, step)), None)
+        after = next((d for d in drawn if d is not step and joins(step, d)), None)
+        links[key] = ((before.get("params") if before else None), after is not None)
+    return links
+
+
+def _titles_on_top(titles: "_NewTracks") -> None:
+    """Banners and tags go over the presenter and over full-screen B-roll placed in the same round (a
+    caption, a tag naming what is shown): their tracks go above every other video track, whatever order
+    the steps came in, so B-roll never hides them."""
+    for track, _spans in titles.lanes:
+        titles.section.remove(track)
+        titles.section.append(track)
+
+
+def _place_drawn(sequence, video, step, links, fps, probe, files, counter, probe_size, folder) -> str:
+    """Draw one board state or title, with its motion (see pipeline.motion), and place its pieces: an
+    entrance clip, a still, and for a banner or tag an exit clip (a board leaves on a cut)."""
+    from pipeline import motion
+
+    if step.get("end_s") is None:
+        raise ValueError("a drawn picture needs an end time")
+    from pipeline import render
+
+    entry = (step.get("entry_ids") or ["drawn"])[0]
+    before, continues = links.get(entry, (None, False))
+    params = step.get("params") or {}
+    paths = {p.get("asset_id"): p.get("path") for p in render.expand_layout(params).get("pictures", [])}
+    def resolve(asset_id):
+        if not paths.get(asset_id):
+            raise ValueError(f"board picture {asset_id} has no file")
+        return paths[asset_id]
+    if before:
+        paths.update({p.get("asset_id"): p.get("path") for p in render.expand_layout(before).get("pictures", [])
+                      if p.get("path")})
+    frame = _frame_size(sequence) or (1920, 1080)
+    first, last = round(step["start_s"] * fps), round(step["end_s"] * fps)
+    made = motion.pieces(step.get("kind", "board"), params, resolve, last - first, fps, frame, folder,
+                         f"{step.get('kind', 'drawn')} {_spelled(entry)}", before, continues)
+    notes = []
+    for path, offset, length in made:
+        piece = {**step, "path": str(path), "params": {},
+                 "start_s": (first + offset) / fps, "end_s": (first + offset + length) / fps}
+        note = _place(sequence, video, "video", piece, fps, probe, files, counter, probe_size)
+        if note:
+            notes.append(note)
+    return "; ".join(sorted(set(notes)))
+
+
+def draw_step(step: dict, folder: Path) -> Path:
+    """Draw a board state or a title for one step (see pipeline.render) and return the picture."""
+    from pipeline import render
+
+    entry = (step.get("entry_ids") or ["drawn"])[0]
+    out = Path(folder) / f"{step.get('kind', 'drawn')} {_spelled(entry)}.png"
+    params = step.get("params") or {}
+    if step.get("kind") == "board":
+        paths = {p.get("asset_id"): p.get("path") for p in render.expand_layout(params).get("pictures", [])}
+        def resolve(asset_id):
+            path = paths.get(asset_id)
+            if not path:
+                raise ValueError(f"board picture {asset_id} has no file")
+            return path
+        return render.render_board(params, out, resolve)
+    return render.render_title(params, out)
+
+
+def _same_picture(a: Path, b: Path) -> bool:
+    try:
+        return os.path.samefile(a, b) or (a.stat().st_size == b.stat().st_size and a.read_bytes() == b.read_bytes())
+    except OSError:
+        return False
+
+
+def safe_still(path: str, folder: Path) -> str:
+    """The path to place for a still: itself when its name is safe, otherwise a linked copy
+    (a hard link on the same drive, a copy elsewhere) under a digit-free name in `folder`."""
+    source = Path(path)
+    if source.suffix.lower() not in STILL_TYPES or not re.search(r"\d", source.name) or not source.is_file():
+        return path                                          # a missing file is reported by the placement
+    folder.mkdir(parents=True, exist_ok=True)
+    stem, suffix = Path(still_name(source.name)).stem, source.suffix
+    for tag in ("", " b", " c", " d", " e", " f", " g", " h", " i", " j", " k"):
+        target = folder / f"{stem}{tag}{suffix}"
+        if target.exists():
+            if _same_picture(source, target):
+                return str(target)
+            continue                                         # another picture already took this name
+        try:
+            os.link(source, target)
+        except OSError:
+            shutil.copyfile(source, target)
+        return str(target)
+    raise ValueError(f"too many different pictures are named like {source.name}")
+
+
+FLASH_S = 0.5     # a stretch of the presenter shorter than this between a camera cut and a full-screen graphic
+
+
+def _cover_flashes(sequence: ET.Element, fps: float, probe) -> None:
+    """Stretch a full-screen graphic (a board state or a B-roll shot this round placed) over a sliver of
+    the presenter left between it and a camera cut: half a second of him flashing on screen looks like
+    a mistake. A banner or tag is not full-screen and is left alone, whether it sits over the presenter or
+    over B-roll: it keeps its own times."""
+    tracks = sequence.find("media/video").findall("track") if sequence.find("media/video") is not None else []
+    if len(tracks) < 2:
+        return
+    cuts = sorted({_int(item, edge) for item in tracks[0].findall("clipitem") for edge in ("start", "end")} - {-1})
+    limit = round(FLASH_S * fps)
+    moves: list[tuple[int, int]] = []                       # (old edge, new edge) of each stretched graphic
+    for track in tracks[1:]:
+        items = [i for i in track.findall("clipitem") if str(i.get("id", "")).startswith("pipeline-clip-")
+                 and not (i.findtext("name") or "").startswith("title ")]
+        taken = sorted((_int(i, "start"), _int(i, "end")) for i in track.findall("clipitem"))
+        for item in items:
+            start, end, first, last = (_int(item, t) for t in ("start", "end", "in", "out"))
+            file = item.find("file")
+            path = next((decode_pathurl(f.findtext("pathurl")) for f in sequence.iter("file")
+                         if f.get("id") == (file.get("id") if file is not None else None) and f.findtext("pathurl")), "")
+            still = Path(path).suffix.lower() in STILL_TYPES
+            # Only the outer edges of a graphic touch the presenter: a piece that follows or leads
+            # another piece on its track has nothing of him showing at that edge.
+            joined_before = any(_int(i, "end") == start for i in track.findall("clipitem") if i is not item)
+            joined_after = any(_int(i, "start") == end for i in track.findall("clipitem") if i is not item)
+            before = [] if joined_before else [c for c in cuts if 0 < start - c < limit]
+            if before:
+                gap = start - max(before)
+                free = all(not (s < start and e > start - gap) for s, e in taken if (s, e) != (start, end))
+                drawn_in = (item.findtext("name") or "").endswith(" in")
+                if free and drawn_in:
+                    # A drawn entrance has no frames before its first: move it whole, and let the
+                    # still after it start that much sooner.
+                    follower = next((i for i in track.findall("clipitem") if _int(i, "start") == end), None)
+                    moves.append((start, start - gap))
+                    _set(item, "start", start - gap)
+                    _set(item, "end", end - gap)
+                    if follower is not None:
+                        _set(follower, "start", end - gap)
+                        _set(follower, "out", _int(follower, "out") + gap)
+                    start, end = start - gap, end - gap
+                elif free and (still or first >= gap):
+                    moves.append((start, start - gap))
+                    _set(item, "start", start - gap)
+                    if still:
+                        _set(item, "out", last + gap)
+                    else:
+                        _set(item, "in", first - gap)
+                    start = start - gap
+            after = [] if joined_after else [c for c in cuts if 0 < c - end < limit]
+            if after:
+                gap = min(after) - end
+                free = all(not (s < end + gap and e > end) for s, e in taken if (s, e) != (start, end))
+                length = None
+                if not still:
+                    file = item.find("file")
+                    path = next((decode_pathurl(f.findtext("pathurl")) for f in sequence.iter("file")
+                                 if f.get("id") == (file.get("id") if file is not None else None) and f.findtext("pathurl")), None)
+                    seconds = probe(path) if path else None
+                    length = round(seconds * fps) if seconds else None
+                drawn_out = (item.findtext("name") or "").endswith(" out")
+                if free and drawn_out:
+                    # A drawn exit has no frames after its last: move it whole, and let the still
+                    # before it hold that much longer.
+                    leader = next((i for i in track.findall("clipitem") if _int(i, "end") == start), None)
+                    moves.append((end, end + gap))
+                    _set(item, "start", start + gap)
+                    _set(item, "end", end + gap)
+                    if leader is not None:
+                        _set(leader, "end", start + gap)
+                        _set(leader, "out", _int(leader, "out") + gap)
+                elif free and (still or (length is not None and _int(item, "out") + gap <= length)):
+                    moves.append((end, end + gap))
+                    _set(item, "end", end + gap)
+                    _set(item, "out", _int(item, "out") + gap)
+
+
+    # A sound placed for a picture change (a whoosh just before it) moves with the change.
+    audio = sequence.find("media/audio")
+    for track in audio.findall("track") if audio is not None else []:
+        for item in track.findall("clipitem"):
+            if not str(item.get("id", "")).startswith("pipeline-clip-"):
+                continue
+            start, end = _int(item, "start"), _int(item, "end")
+            for old, new in moves:
+                if 0 <= old - start <= limit:
+                    _set(item, "start", start + new - old)
+                    _set(item, "end", end + new - old)
+                    break
+
+
+def _settle_lengths(sequence: ET.Element) -> None:
+    """Make every file's stated length cover every clip that uses it. Resolve takes a file's length
+    from the timeline: a file placed twice, the second time further in, would otherwise freeze there."""
+    described = {f.get("id"): f for f in sequence.iter("file") if f.find("pathurl") is not None}
+    longest: dict[str, int] = {}
+    users: dict[str, list[ET.Element]] = {}
+    for item in sequence.iter("clipitem"):
+        file = item.find("file")
+        if file is None or file.get("id") not in described:
+            continue
+        try:
+            out = int(float(item.findtext("out")))
+        except (TypeError, ValueError):
+            continue
+        longest[file.get("id")] = max(longest.get(file.get("id"), 0), out)
+        users.setdefault(file.get("id"), []).append(item)
+    for file_id, out in longest.items():
+        node = described[file_id].find("duration")
+        stated = int(float(node.text)) if node is not None and node.text else 0
+        length = max(stated, out)
+        if node is None:
+            node = ET.SubElement(described[file_id], "duration")
+        node.text = str(length)
+        for item in users[file_id]:
+            _set(item, "duration", length)
 
 
 def _place(sequence: ET.Element, tracks: _NewTracks, kind: str, step: dict, fps: float, probe,
@@ -337,6 +607,23 @@ def _place(sequence: ET.Element, tracks: _NewTracks, kind: str, step: dict, fps:
         frames = round(seconds * fps)
     if frames <= 0:
         raise ValueError(f"{path} would have no length on the timeline")
+    # A shot may start partway into its file, for one moment of a long animation.
+    source_in_s = (step.get("params") or {}).get("source_in_s", 0)
+    if not isinstance(source_in_s, (int, float)) or isinstance(source_in_s, bool) or source_in_s < 0:
+        raise ValueError(f"source_in_s must be a number of seconds from the start of {path}")
+    first = round(source_in_s * fps) if kind == "video" else 0
+    if step["end_s"] is None:
+        frames -= first                                        # play from there to the shot's end
+        if frames <= 0:
+            raise ValueError(f"{path} ends before {source_in_s:g}s")
+    whole = first + frames
+    if first or step["end_s"] is not None:
+        seconds = probe(path)
+        if seconds and seconds * fps > whole + 1:      # a still reads as a frame or two: its length is its use
+            whole = round(seconds * fps)
+        elif seconds and first and first + frames > round(seconds * fps) + 1:
+            raise ValueError(f"{path} is {seconds:.1f}s long: it cannot play from {source_in_s:g}s for "
+                             f"{frames / fps:.1f}s")
 
     taken = {clip.get("id") for clip in sequence.iter("clipitem")}
     counter[0] += 1
@@ -345,11 +632,11 @@ def _place(sequence: ET.Element, tracks: _NewTracks, kind: str, step: dict, fps:
     item = ET.SubElement(tracks.track_for(start, start + frames), "clipitem", {"id": f"pipeline-clip-{counter[0]}"})
     ET.SubElement(item, "name").text = Path(path.replace("\\", "/")).stem
     ET.SubElement(item, "enabled").text = "TRUE"
-    ET.SubElement(item, "duration").text = str(frames)
+    ET.SubElement(item, "duration").text = str(whole)              # the whole file, as Premiere writes it
     rate = sequence.find("rate")
     if rate is not None:
         item.append(copy.deepcopy(rate))
-    for tag, value in (("start", start), ("end", start + frames), ("in", 0), ("out", frames)):
+    for tag, value in (("start", start), ("end", start + frames), ("in", first), ("out", first + frames)):
         ET.SubElement(item, tag).text = str(value)
     note = ""
     size = None
@@ -360,7 +647,7 @@ def _place(sequence: ET.Element, tracks: _NewTracks, kind: str, step: dict, fps:
             _scale_to_fit(item, size, frame)
         else:
             note = "could not work out how big it is against the frame: check its size on screen"
-    _file_element(item, path, kind, frames, files, sequence, size)
+    _file_element(item, path, kind, whole, files, sequence, size)
 
     if kind == "audio":
         source = ET.SubElement(item, "sourcetrack")
@@ -429,10 +716,12 @@ def apply_build(xml_in: Path, build: dict, xml_out: Path, probe=probe_duration, 
     fps = _fps(sequence)
     used_ids = {item.get("id") for item in sequence.iter("clipitem") if item.get("id")}
     video, audio = _NewTracks(sequence, "video"), _NewTracks(sequence, "audio")
+    titles = _NewTracks(sequence, "video")          # banners and tags: moved above every picture at the end
     files = {_path_key(decode_pathurl(f.findtext("pathurl"))): f.get("id")
              for f in sequence.iter("file") if f.get("id") and f.findtext("pathurl")}
     counter = [0]
 
+    links = _drawn_links(build.get("steps", []), fps)
     results = []
     for step in build.get("steps", []):
         action = step.get("action")
@@ -445,9 +734,16 @@ def apply_build(xml_in: Path, build: dict, xml_out: Path, probe=probe_duration, 
                 _remove_range(sequence, first, last, used_ids)
                 note = ""
             elif action == "place_clip":
+                # Stills go in under digit-free names, next to the timeline: see still_name.
+                safe = safe_still(step["path"], Path(xml_out).parent / "stills")
+                if safe != step["path"]:
+                    step = {**step, "path": safe}
                 note = _place(sequence, video, "video", step, fps, probe, files, counter, probe_size)
             elif action == "place_audio":
                 note = _place(sequence, audio, "audio", step, fps, probe, files, counter)
+            elif action == "place_drawn":
+                note = _place_drawn(sequence, titles if step.get("kind") == "title" else video, step, links, fps,
+                                    probe, files, counter, probe_size, Path(xml_out).parent / "drawn")
             else:
                 results.append({"n": step.get("n"), "ok": False, "note": f"unknown action {action}"})
                 continue
@@ -457,7 +753,10 @@ def apply_build(xml_in: Path, build: dict, xml_out: Path, probe=probe_duration, 
                 raise
             results.append({"n": step.get("n"), "ok": False, "note": str(error)})
 
-    _add_markers(sequence, build.get("manual", []), fps)
+    _titles_on_top(titles)
+    _cover_flashes(sequence, fps, probe)
+    _settle_lengths(sequence)
+    _add_markers(sequence, build.get("manual", []) + build.get("notes", []), fps)
     name = sequence.find("name")
     if name is None:
         name = ET.SubElement(sequence, "name")

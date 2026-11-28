@@ -75,6 +75,8 @@ def test_finish_round_hands_the_timeline_and_report_to_the_editor(vid):
     assert [p.name for p in finish_round(vid, 1)] == ["round-1.xml", "round-1-report.md"]
     assert (vid / "out" / "round-1.xml").read_text(encoding="utf-8") == "<xmeml>new</xmeml>"
     assert latest_timeline(vid).name == "round-1.xml"
+    (job / "reference-review.md").write_text("# Against the reference", encoding="utf-8")
+    assert [p.name for p in finish_round(vid, 1)][-1] == "round-1-reference-review.md"
     job2 = start_round(vid)
     assert read_json(job2 / "round.json") == {"round": 2, "based_on": "round-1.xml"}
 
@@ -94,9 +96,14 @@ def test_assets_combine_the_shared_library_and_this_videos_own(vid, tmp_path):
     (vid / "2-assets" / "boards" / "board 01.png").write_bytes(b"")
     previous = [{"id": "sfx/whoosh.wav", "use_when": "on transitions"}]
     catalog = scan_assets(library, vid, previous)
-    assert [(a["id"], a["kind"]) for a in catalog] == [("sfx/whoosh.wav", "sound"), ("video/boards/board 01.png", "image")]
-    assert catalog[0]["use_when"] == "on transitions"
-    assert catalog[1]["path"] == str(vid / "2-assets" / "boards" / "board 01.png")
+    own = [a for a in catalog if not a["id"].startswith("house/")]
+    assert [(a["id"], a["kind"]) for a in own] == [("sfx/whoosh.wav", "sound"), ("video/boards/board 01.png", "image")]
+    assert own[0]["use_when"] == "on transitions"
+    assert own[1]["path"] == str(vid / "2-assets" / "boards" / "board 01.png")
+    # The house style's own assets come along, each with a note on when to use it.
+    house = {a["id"]: a for a in catalog if a["id"].startswith("house/")}
+    assert {"house/board/board-plate.png", "house/sfx/whoosh.wav", "house/sfx/pop.wav"} <= set(house)
+    assert all(a["use_when"] for a in house.values())
 
 
 def test_main_new_status_and_list(tmp_path, capsys):

@@ -11,3 +11,23 @@ config.json
 *.prproj
 catalog/
 test-run/
+
+# Media stays out of the repository. The house-style frames and sounds live on the shared asset library
+# (shareh-house-style/) and setup copies them in: python -m pipeline.housemedia install config.json
+.claude/skills/shareh-house-style/examples/
+.claude/skills/shareh-house-style/assets/
+*.mxf
+*.m4a
+*.mp3
+*.aac
+*.jpg
+*.jpeg
+*.png
+*.psd
+*.zip
+*.drp
+*.drt
+
+# Copies for other coding tools, not used by the Claude app
+.agents/
+.codex/

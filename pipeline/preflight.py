@@ -6,8 +6,10 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from pipeline import housemedia
 from pipeline.config import Config, load_config
 from pipeline.job import utf8_stdout
+from pipeline.video import VIDEO_TYPES
 
 SET_PATH = "set the path in config.json"
 
@@ -63,6 +65,33 @@ def _check_disk_space(config: Config) -> CheckResult:
     return _result("disk_space", free_gb >= config.min_free_gb, detail, "free up space on the jobs drive")
 
 
+def _check_house_media(config: Config) -> CheckResult:
+    lacking = housemedia.missing()
+    return _result("house_media", not lacking,
+                   "house-style frames and sounds in place" if not lacking else "missing: " + ", ".join(lacking),
+                   "python -m pipeline.housemedia install config.json")
+
+
+def reference_videos(folder: Path | None) -> list[Path]:
+    """The videos in a reference folder, not counting subfolders."""
+    if folder is None or not Path(folder).is_dir():
+        return []
+    return sorted(p for p in Path(folder).iterdir() if p.is_file() and p.suffix.lower() in VIDEO_TYPES)
+
+
+def _check_reference(name: str, folder: Path | None, what: str) -> CheckResult:
+    key = f"{name}_dir"
+    if folder is None:
+        return CheckResult(name, False, f"no {what} folder is set",
+                           f"set {key} in config.json to a folder holding at least one {what}")
+    if not Path(folder).is_dir():
+        return CheckResult(name, False, f"cannot reach {folder}", f"set {key} in config.json, or connect the drive")
+    videos = reference_videos(folder)
+    if not videos:
+        return CheckResult(name, False, f"no video in {folder}", f"put at least one {what} in {folder}")
+    return _result(name, True, f"{len(videos)} in {folder}: " + ", ".join(v.name for v in videos), "")
+
+
 def run_checks(config: Config) -> list[CheckResult]:
     checks = [
         ("python", _check_python),
@@ -71,6 +100,11 @@ def run_checks(config: Config) -> list[CheckResult]:
         ("whisper", _check_whisper),
         ("asset_library", _check_asset_library),
         ("disk_space", _check_disk_space),
+        ("house_media", _check_house_media),
+        ("first_cut_reference", lambda c: _check_reference("first_cut_reference", c.first_cut_reference_dir,
+                                                           "first cut the team is happy with")),
+        ("final_reference", lambda c: _check_reference("final_reference", c.final_reference_dir,
+                                                       "finished video the team is happy with")),
     ]
     results = []
     for name, check in checks:

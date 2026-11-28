@@ -20,4 +20,6 @@ description: Join finished videos into one timeline, back to back, for a long Yo
 
 ## Say once
 
+There is no review against the team's references here: each joined video is a signed-off render, unchanged, that was compared with them when it was made.
+
 The first video sets the frame size and frame rate. The videos are placed back to back with nothing between them: an intro, an outro or a title card at the join is the editor's to add.

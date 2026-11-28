@@ -15,6 +15,8 @@ Read `.work/transcripts/<the final render's name without extension>.json`: what 
 - **It lands.** It ends on a complete thought: the answer, the result, the punchline. Never mid-sentence.
 - **One idea.** A single concept, experiment or question, not a tour.
 
+Weigh each candidate on five things, most important first: the hook in its first three seconds (a question, a surprising fact, a promise, a number), whether it stands alone, how much the instructor cares about it (surprise, enthusiasm, a reveal), how much it teaches per second, and how satisfying its last line is. Drop a candidate weak on the first two whatever the rest. Spread the picks across the lesson, not five from one topic. (The weighting follows the scoring rubric in agricidaniel/claude-shorts, MIT.)
+
 Prefer moments where the instructor explains why something happens, shows a result, or corrects a common mistake. Avoid housekeeping, greetings, sign-offs and anything that points to "the next lesson".
 
 ## How to place it

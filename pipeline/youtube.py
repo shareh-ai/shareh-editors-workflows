@@ -24,9 +24,9 @@ def build_joined(videos: list, xml_out: Path, name: str, probe=probe_video) -> d
         if abs(info["fps"] - fps) > 0.01:
             notes.append(f"{short} is {info['fps']:g} fps in a {fps:g} fps timeline: check its motion")
         end = at + info["duration_s"]
-        video.append({"path": str(path), "start_s": at, "end_s": end, "source_in_s": 0.0, "size": own})
+        video.append({"path": str(path), "start_s": at, "end_s": end, "source_in_s": 0.0, "media_s": info["duration_s"], "size": own})
         if info.get("audio_channels"):
-            audio.append({"path": str(path), "start_s": at, "end_s": end, "source_in_s": 0.0,
+            audio.append({"path": str(path), "start_s": at, "end_s": end, "source_in_s": 0.0, "media_s": info["duration_s"],
                           "channels": min(info["audio_channels"], 2)})
         else:
             notes.append(f"{short} has no sound")

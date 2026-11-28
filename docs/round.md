@@ -4,7 +4,7 @@ Used by `/shareh-comments` and `/shareh-polish`. A round takes the newest timeli
 
 `PY` is the project's Python: `.venv/Scripts/python` on Windows, `.venv/bin/python` on macOS. Run every command from the repository root. Quote every path.
 
-`<video>` is the video's folder. `<library>` is `asset_library` from `config.json`.
+`<video>` is the video's folder. `<library>` is `asset_library` from `config.json`. `<final references>` is `final_reference_dir` from `config.json`; if it is not set, run the `shareh-setup` skill first.
 
 ## Rules
 
@@ -34,18 +34,27 @@ Used by `/shareh-comments` and `/shareh-polish`. A round takes the newest timeli
     If it prints errors, send each to the agent whose lane it belongs to (ids start with `k` cuts, `g` graphics, `s` sound, `l` colour), have it rewrite its file, and merge again. Once. If errors remain, set those comments to `unclear` with the error as the note, remove their entries from the lane files, and merge again.
 13. **Write the timeline.** `PY -m pipeline.compile "<job>"` then `PY -m pipeline.xmeml apply "<job>"`
     If a cut goes through a transition, tell the editor which and stop: nothing was written.
-14. **Review.** Dispatch the `reviewer` agent with the job folder only.
-15. **Report.** `PY -m pipeline.report "<job>"`
-16. **Hand over.** `PY -m pipeline.video finish-round "<video>" N`
+    **Music bed.** If the sound agent wrote `<job>/music.json`, find its `asset_id` in `<job>/assets.json` and run:
+    `PY -m pipeline.music "<job>/round-N - Claude.xml" "<that asset's path>" --under <under_db> --lift <lift_db>`
+    It lays the bed under the whole timeline on its own audio track, at its level under this video's voice. If it fails, tell the editor the music bed is missing and why, and carry on.
+14. **Compare with the reference finished videos.**
+    `PY -m pipeline.compare "<video>" "<job>/round-N - Claude.xml" "<final references>" --kind final --language <language> --out "<job>/reference-review.md"`
+    It transcribes the new timeline's dialogue (and each reference, the first time), so run it in the background. Our side is the dialogue before the mix and music: read its loudness and silence with that in mind. Loudness and picture changes are flagged only outside the whole range of the finished videos (they differ from each other by 8.5 LU and 7.6-15.5 changes a minute).
+15. **Preview.** `PY -m pipeline.preview "<job>/round-N - Claude.xml" "<video>/out/round-N-preview.mp4"`.
+    An MP4 of the whole new timeline, graphics, motion, music and sound included, the cameras through their house look, so the editor can watch the round before opening it. It takes a few minutes: run it in the background, alongside the review.
+16. **Review.** Dispatch the `reviewer` agent with the job folder only.
+17. **Report.** `PY -m pipeline.report "<job>"`
+18. **Hand over.** `PY -m pipeline.video finish-round "<video>" N`. It also hands over `out/round-N-reference-review.md`.
 
 ## Tell the editor
 
 In this order, briefly:
 
 1. The summary line from `<video>/out/round-N-report.md`.
-2. The new timeline, `<video>/out/round-N.xml`, and how to open it: in Premiere, File > Import. It arrives as a new sequence.
-3. What is real and what is a marker: cuts, pictures, shots and sounds are in the timeline; motion graphics, looks, camera switches and volume changes are markers at the right moment saying what to do.
+2. The preview, `<video>/out/round-N-preview.mp4`, to watch first. The new timeline, `<video>/out/round-N.xml`, and how to open it: in DaVinci Resolve, a new project (or the old clips deleted from the Media Pool), File > Import > Timeline with "Automatically import source clips into media pool" ticked; in Premiere, File > Import.
+3. What is in the timeline: the cuts, the board states and on-screen text drawn in the house style (the shareh-house-style skill) with their motion as short clips with transparency (a board comes in behind the brush stroke and leaves on a cut; banners morph in and out; tags unfurl and roll up), B-roll, and the soft whooshes and pops on their own audio tracks (the editor's choice: the finished videos could not confirm them, so they are kept quiet and few). Looks and volume changes are markers. The music bed, if one was laid, on the bottom audio track at its level under the voice (the file is in `<job>/music/`). Say which house assets are still placeholders (the board plate, the sound effects, the font) and what is missing (music, shots that do not exist).
 4. The "Left for you" items as a short list.
-5. That they can ask for changes in plain words. Remind them once: ask for changes before doing hand work in Premiere, because the next timeline is built from this one, not from what they change by hand.
+5. The review against the reference finished videos, `<video>/out/round-N-reference-review.md`: every line under "Where we differ", and the reviewer's "Against the reference" lines.
+6. That they can ask for changes in plain words. Remind them once: ask for changes before doing hand work in Premiere, because the next timeline is built from this one, not from what they change by hand.
 
 Do not call the round finished or successful beyond what the report says.

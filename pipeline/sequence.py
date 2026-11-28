@@ -20,8 +20,9 @@ def _check_no_overlap(clips: list[dict], what: str) -> list[dict]:
 
 def write_sequence(xml_out: Path, name: str, fps: float, width: int, height: int,
                    video: list[dict], audio: list[dict], spare_audio: list[dict] | None = None) -> None:
-    """video: [{path, start_s, end_s, source_in_s, size?: (w, h), scale?: percent}]
-    audio: [{path, start_s, end_s, source_in_s, channels}]
+    """video: [{path, start_s, end_s, source_in_s, media_s?, size?: (w, h), scale?: percent}]
+    audio: [{path, start_s, end_s, source_in_s, media_s?, channels}]
+    media_s is the whole file's length. Give it: editors such as Resolve need it.
     spare_audio: more sound in the same form, on its own tracks below, switched off. The editor
     can turn it on, for example the camera's sound kept under a separate recorder's.
 
@@ -56,6 +57,13 @@ def write_sequence(xml_out: Path, name: str, fps: float, width: int, height: int
     audio_section = ET.SubElement(media, "audio")
 
     channels_of = {c["path"]: c.get("channels", 2) for c in audio + spare_audio}
+    # How long each file is. Resolve takes a file's length from the timeline, so without it a file
+    # seems to end where its first clip ends, and every later clip from it shows a frozen frame.
+    length_of: dict[str, int] = {}
+    for spec in video + audio + spare_audio:
+        out = frames(spec["source_in_s"]) + frames(spec["end_s"]) - frames(spec["start_s"])
+        given = frames(spec["media_s"]) if spec.get("media_s") else 0
+        length_of[spec["path"]] = max(length_of.get(spec["path"], 0), out, given)
     sizes = {c["path"]: c["size"] for c in video if c.get("size")}
     pictured = {c["path"] for c in video} | {c["path"] for c in audio + spare_audio if c.get("picture", True)}
     files: dict[str, str] = {}
@@ -70,6 +78,7 @@ def write_sequence(xml_out: Path, name: str, fps: float, width: int, height: int
         ET.SubElement(file, "name").text = Path(str(path).replace("\\", "/")).name
         ET.SubElement(file, "pathurl").text = encode_pathurl(path)
         rate(file)
+        ET.SubElement(file, "duration").text = str(length_of[path])
         file_media = ET.SubElement(file, "media")
         if path not in pictured:                           # a sound recording: no picture to describe
             ET.SubElement(ET.SubElement(file_media, "audio"), "channelcount").text = str(channels_of.get(path, 1))
@@ -88,7 +97,7 @@ def write_sequence(xml_out: Path, name: str, fps: float, width: int, height: int
         start, end, first = frames(spec["start_s"]), frames(spec["end_s"]), frames(spec["source_in_s"])
         ET.SubElement(item, "name").text = Path(str(spec["path"]).replace("\\", "/")).name
         ET.SubElement(item, "enabled").text = "TRUE" if enabled else "FALSE"
-        ET.SubElement(item, "duration").text = str(first + (end - start))
+        ET.SubElement(item, "duration").text = str(length_of[spec["path"]])     # the whole file, as Premiere writes it
         rate(item)
         for tag, value in (("start", start), ("end", end), ("in", first), ("out", first + (end - start))):
             ET.SubElement(item, tag).text = str(value)

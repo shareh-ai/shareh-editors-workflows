@@ -11,6 +11,10 @@ class Config:
     videos_dir: Path
     language: str
     min_free_gb: float = 20.0
+    # The team's own cuts every result is compared with: a folder of first cuts and a folder of
+    # finished videos. Optional here so an old settings file still loads; preflight fails without them.
+    first_cut_reference_dir: Path | None = None
+    final_reference_dir: Path | None = None
 
 
 def load_config(path: Path) -> Config:
@@ -34,9 +38,18 @@ def load_config(path: Path) -> Config:
     min_free_gb = data.get("min_free_gb", 20.0)
     if isinstance(min_free_gb, bool) or not isinstance(min_free_gb, (int, float)):
         raise ValueError(f"{path}: setting min_free_gb must be a number")
+    references = {}
+    for key in ("first_cut_reference_dir", "final_reference_dir"):
+        value = data.get(key)
+        if value is None:
+            continue
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"{path}: setting {key} must be the path of a folder")
+        references[key] = Path(value)
     return Config(
         asset_library=Path(data["asset_library"]),
         videos_dir=Path(data["videos_dir"]),
         language=data["language"],
         min_free_gb=float(min_free_gb),
+        **references,
     )

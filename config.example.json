@@ -2,5 +2,7 @@
   "asset_library": "D:/Science Street/assets",
   "videos_dir": "D:/Science Street/videos",
   "language": "ar",
-  "min_free_gb": 20
+  "min_free_gb": 20,
+  "first_cut_reference_dir": "D:/Science Street/references/first cut",
+  "final_reference_dir": "D:/Science Street/references/final"
 }

@@ -299,10 +299,18 @@ def test_image_smaller_than_the_frame_is_scaled_up_to_fit_without_cropping(tmp_p
     assert scale_of(out) == 150.0            # 1920/1280 = 1.5 fits; 1200/720 = 1.67 would crop the sides
 
 
-def test_image_larger_than_the_frame_is_scaled_down(tmp_path):
+def test_image_larger_than_the_frame_but_the_same_shape_gets_no_scale(tmp_path):
+    # Resolve fits every clip to the timeline itself; a scale here would shrink it twice.
     out = tmp_path / "out.xml"
     apply_build(sized_timeline(tmp_path), build(step(1, "place_clip", 5.0, 9.0, "D:/lib/big.png")), out,
                 durations, probe_size=lambda path: (3840, 2400))
+    assert scale_of(out) is None
+
+
+def test_image_of_another_shape_is_scaled_to_fit(tmp_path):
+    out = tmp_path / "out.xml"
+    apply_build(sized_timeline(tmp_path), build(step(1, "place_clip", 5.0, 9.0, "D:/lib/tall.png")), out,
+                durations, probe_size=lambda path: (1000, 2400))
     assert scale_of(out) == 50.0
 
 
@@ -336,3 +344,73 @@ def test_placed_file_records_its_own_size(tmp_path):
     file = [f for f in ET.parse(out).getroot().iter("file") if f.findtext("pathurl", "").endswith("board.png")][0]
     assert file.findtext("media/video/samplecharacteristics/width") == "1280"
     assert file.findtext("media/video/samplecharacteristics/height") == "720"
+
+
+def test_a_shot_can_start_partway_into_its_file_and_states_the_whole_file(first_cut, tmp_path):
+    # One moment of a long animation: from 2.0 s into atom.mov (4.0 s long), for 1.5 s.
+    out = tmp_path / "out.xml"
+    apply_build(first_cut, build(step(1, "place_clip", 20.0, 21.5, "D:/lib/shots/atom.mov", source_in_s=2.0)), out, durations)
+    assert clips(out)[-1][2:] == (500, 538, 50, 88)
+    item = [i for i in ET.parse(out).getroot().iter("clipitem") if i.findtext("name") == "atom"][0]
+    assert item.findtext("duration") == "100" and item.find("file").findtext("duration") == "100"
+
+
+def test_a_shot_from_partway_with_no_end_plays_to_the_end_of_its_file(first_cut, tmp_path):
+    out = tmp_path / "out.xml"
+    apply_build(first_cut, build(step(1, "place_clip", 20.0, None, "D:/lib/shots/atom.mov", source_in_s=3.0)), out, durations)
+    assert clips(out)[-1][2:] == (500, 525, 75, 100)
+
+
+def test_a_shot_cannot_play_past_the_end_of_its_file(first_cut, tmp_path):
+    out = tmp_path / "out.xml"
+    result = apply_build(first_cut, build(step(1, "place_clip", 20.0, 23.0, "D:/lib/shots/atom.mov", source_in_s=3.0)), out, durations)
+    assert result["steps"][0]["ok"] is False and "4.0s long" in result["steps"][0]["note"]
+
+
+def test_a_file_used_twice_states_a_length_that_covers_both_uses(first_cut, tmp_path):
+    # The second use runs further into the file than the first. Resolve would freeze it otherwise.
+    out = tmp_path / "out.xml"
+    apply_build(first_cut, build(step(1, "place_clip", 20.0, 22.0, "D:/lib/board.png"),
+                                 step(2, "place_clip", 30.0, 35.0, "D:/lib/board.png")), out, durations)
+    items = [i for i in ET.parse(out).getroot().iter("clipitem") if i.findtext("name") == "board"]
+    lengths = {i.findtext("duration") for i in items}
+    assert lengths == {"125"}
+    assert [f.findtext("duration") for f in ET.parse(out).getroot().iter("file") if f.findtext("name") == "board.png"] == ["125"]
+
+
+from pipeline.xmeml import safe_still, still_name
+
+
+@pytest.mark.parametrize("name, safe", [
+    ("2.png", "two.png"),
+    ("Painted_world_map_with_plate_7f06b119_2K.png", "Painted_world_map_with_plate.png"),
+    ("Hand-painted_globe_with_cutaway_…_784a38f2_2K.png", "Hand-painted_globe_with_cutaway.png"),
+    ("Screenshot 2026-11-05 164157.png", "Screenshot.png"),
+    ("لب الارض.png", "لب الارض.png"),
+])
+def test_a_still_gets_a_name_resolve_will_not_read_as_an_image_sequence(name, safe):
+    assert still_name(name) == safe
+    assert not any(c.isdigit() for c in still_name(name))
+
+
+def test_a_still_with_digits_is_linked_under_a_safe_name_and_reused(tmp_path):
+    library = tmp_path / "library"; library.mkdir()
+    (library / "2.png").write_bytes(b"layer two")
+    (library / "other").mkdir(); (library / "other" / "2.png").write_bytes(b"a different picture")
+    stills = tmp_path / "out" / "stills"
+    first = safe_still(str(library / "2.png"), stills)
+    assert first == str(stills / "two.png") and (stills / "two.png").read_bytes() == b"layer two"
+    assert safe_still(str(library / "2.png"), stills) == first                     # the same picture: reused
+    assert safe_still(str(library / "other" / "2.png"), stills) == str(stills / "two b.png")
+    assert safe_still(str(library / "orange.png"), stills) == str(library / "orange.png")   # safe name: as is
+    assert safe_still(str(library / "clip 2.mp4"), stills) == str(library / "clip 2.mp4")   # not a still
+
+
+def test_a_placed_still_points_at_its_safe_copy_next_to_the_timeline(first_cut, tmp_path):
+    library = tmp_path / "lib"; library.mkdir()
+    (library / "plate_2K.png").write_bytes(b"png")
+    out = tmp_path / "out" / "round-1.xml"
+    apply_build(first_cut, build(step(1, "place_clip", 20.0, 22.0, str(library / "plate_2K.png"))), out, durations)
+    urls = [f.findtext("pathurl") for f in ET.parse(out).getroot().iter("file") if f.findtext("pathurl")]
+    assert any(u.endswith("/out/stills/plate.png") for u in urls)
+    assert (tmp_path / "out" / "stills" / "plate.png").read_bytes() == b"png"
