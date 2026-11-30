@@ -2,38 +2,43 @@
 
 Claude Code commands for the Science Street (شارع العلوم) editors. You raw-cut, apply review comments and make reels by talking to Claude in the Claude desktop app. Claude hands back timeline files (XML) that you import into Adobe Premiere Pro, and for reels, finished vertical MP4s with captions. Premiere needs no plugin.
 
+Everything happens inside the Claude app. You never open PowerShell or a command prompt: Claude runs every command itself and asks your permission first.
+
 ## 1. Before you start
 
-Install these once:
+Install these three apps once, with their normal installers:
 
 - **The Claude desktop app** (claude.ai/download), signed in with your team account.
-- **Python 3.11 or newer** from python.org. In the installer, tick **"Add python.exe to PATH"**.
-- **Git** from git-scm.com. The default options are fine.
+- **Git** (git-scm.com). Click Next through the installer; the defaults are fine. The Claude app needs it.
 - **Adobe Premiere Pro.**
+
+Claude installs everything else for you during setup: Python, ffmpeg and the speech model.
 
 You also need:
 
-- **Access to this repository.** Send the lead your GitHub username, accept the invite email, and sign in to GitHub when Git asks.
+- **Access to this repository.** Send the lead your GitHub username, and accept the invite email.
 - **The shared drive, reachable from your laptop.** It holds four folders:
   - the asset library: fonts, MOGRTs, LUTs and sound effects.
   - the videos folder.
   - the reference first cuts.
   - the reference finished videos.
 
-## 2. Set up your laptop (once, about ten minutes)
+## 2. Set up your laptop (once, about fifteen minutes)
 
-1. **Get the tools.** Open PowerShell in the folder where you keep your work, for example `D:\`, and run:
+1. **Choose where the tools go.** In the Claude app, open the **Code** tab and start a new session. When it asks for a folder, choose the folder where you keep your work, for example `D:\Shareh`.
+2. **Ask Claude to get the tools.** Type:
 
-   ```powershell
-   git clone https://github.com/shareh-ai/shareh-editors-workflows.git
-   ```
+   > Clone https://github.com/shareh-ai/shareh-editors-workflows.git into this folder
 
-2. **Open the folder in Claude.** In the Claude app, open the **Code** tab, start a new session, and choose the `shareh-editors-workflows` folder.
-3. **Run setup.** Type `/shareh-setup` in the message box and press Enter. Setup does the following:
-   - Installs what is missing. It asks before installing ffmpeg. If it asks you to close and reopen the Claude app, do so, then type `/shareh-setup` again.
+   Allow it when it asks. If a browser window opens asking you to sign in to GitHub, sign in there.
+3. **Open the tools' folder.** Start a **new session** in the Code tab and choose the new `shareh-editors-workflows` folder. Always use this folder from now on.
+4. **Run setup.** Type `/shareh-setup` and press Enter. Setup does the following:
+   - Installs Python and ffmpeg if they are missing. Allow each install when Claude asks.
    - Asks where the four shared folders are. Paste their paths.
    - Copies the house-style frames and sounds from the asset library.
-   - Checks the machine. It is done when every line says `OK`.
+   - Checks the laptop. It is done when every line says `OK`.
+
+   If setup asks you to restart the Claude app (after it installs ffmpeg), quit the app fully and open it again. Then start a new session in `shareh-editors-workflows` and type `/shareh-setup` once more. It continues where it left off.
 
 The first video you transcribe downloads the speech model, about 3 GB, so keep 20 GB free on the drive that holds the videos.
 
@@ -105,13 +110,7 @@ On your first video, check the following and tell the lead about anything that i
 
 ## 6. Getting the newest tools
 
-When the lead says the tools were updated, run this in PowerShell in the `shareh-editors-workflows` folder:
-
-```powershell
-git pull
-```
-
-Then start a new Claude session. Your own settings (`config.json`) are not in the repository and are kept.
+When the lead says the tools were updated, start a session in `shareh-editors-workflows` and type `/shareh-update`. Claude downloads the new version and checks the laptop. Then start a **new session**, so the updated commands are used. Your settings and the house-style media are kept.
 
 ## Known limits
 
@@ -123,12 +122,9 @@ Then start a new Claude session. Your own settings (`config.json`) are not in th
 
 ## For the lead
 
+The lead's work also happens in the Claude app, in the `shareh-editors-workflows` folder.
+
 - **Adding an editor:** on GitHub, open the repository's **Settings → Collaborators and teams** and add their account.
-- **House-style frames and sounds:** these are kept out of the repository. Publish them to the shared library once, from the laptop that has them. Run again after they change:
-
-  ```powershell
-  .venv\Scripts\python -m pipeline.housemedia publish config.json
-  ```
-
-- **The house style:** `/shareh-style` learns it from five or six finished videos the team is happy with. Run it again when the style changes, then commit and push so the editors get it with `git pull`.
+- **House-style frames and sounds:** these are kept out of the repository. From the laptop that has them, ask Claude: *"Publish the house-style media to the shared library"*. It runs `pipeline.housemedia publish`. Do it again after they change.
+- **The house style:** `/shareh-style` learns it from five or six finished videos the team is happy with. Run it again when the style changes. Then ask Claude to commit and push, and tell the editors to run `/shareh-update`.
 - **Media stays out of git.** Videos, audio, images and zips are ignored. Keep them on the shared drive.
