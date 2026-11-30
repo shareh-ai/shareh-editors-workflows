@@ -14,12 +14,13 @@ You install nothing else yourself. Claude installs everything it needs, when you
 
 You also need:
 
-- **Access to this repository.** Send the lead your GitHub username, and accept the invite email.
 - **The shared drive, reachable from your laptop.** It holds four folders:
   - the asset library: fonts, MOGRTs, LUTs and sound effects.
   - the videos folder.
   - the reference first cuts.
   - the reference finished videos.
+
+  If you are not on the Science Street team, you do not have this drive. Make your own four folders before setup, because setup asks for their paths and checks them. The house-style frames and sounds are not in this repository.
 
 ## 2. Set up your laptop (once, about fifteen minutes)
 
@@ -28,7 +29,7 @@ You also need:
 
    > Install Git if it is missing, then clone https://github.com/shareh-ai/shareh-editors-workflows.git into this folder
 
-   Allow each step when it asks. If a browser window opens asking you to sign in to GitHub, sign in there.
+   Allow each step when it asks. The repository is public, so you do not need a GitHub account to get it.
 3. **Open the tools' folder.** Start a **new session** in the Code tab and choose the new `shareh-editors-workflows` folder. Always use this folder from now on.
 4. **Run setup.** Type `/shareh-setup` and press Enter. Setup does the following:
    - Installs Python and ffmpeg if they are missing. Allow each install when Claude asks.
@@ -122,7 +123,7 @@ When the lead says the tools were updated, start a session in `shareh-editors-wo
 
 The lead's work also happens in the Claude app, in the `shareh-editors-workflows` folder.
 
-- **Adding an editor:** on GitHub, open the repository's **Settings → Collaborators and teams** and add their account.
+- **Adding an editor:** the repository is public, so anyone can clone it without an invite. Give the editor access to the shared drive.
 - **House-style frames and sounds:** these are kept out of the repository. From the laptop that has them, ask Claude: *"Publish the house-style media to the shared library"*. It runs `pipeline.housemedia publish`. Do it again after they change.
 - **The house style:** `/shareh-style` learns it from five or six finished videos the team is happy with. Run it again when the style changes. Then ask Claude to commit and push, and tell the editors to run `/shareh-update`.
 - **Media stays out of git.** Videos, audio, images and zips are ignored. Keep them on the shared drive.
@@ -147,12 +148,13 @@ The lead's work also happens in the Claude app, in the `shareh-editors-workflows
 
 وهتحتاج كمان:
 
-- **صلاحية على الـ repository ده.** ابعت اسم المستخدم بتاعك على GitHub للمسؤول عن الفريق، واقبل الدعوة اللي هتوصلك على الإيميل.
 - **الدرايف المشترك يكون متاح من اللابتوب بتاعك.** فيه أربع فولدرات:
   - مكتبة الأصول (asset library): الخطوط والـ MOGRTs والـ LUTs والمؤثرات الصوتية.
   - فولدر الفيديوهات.
   - الكتات الأولانية المرجعية (reference first cuts).
   - الفيديوهات النهائية المرجعية (reference finished videos).
+
+  لو حضرتك مش من فريق شارع العلوم، مش هيكون عندك الدرايف ده. اعمل الأربع فولدرات بتوعك قبل الإعداد، لأن الإعداد هيسألك على مكانهم ويتأكد منهم. صور ومؤثرات أسلوب الفريق مش موجودة في الـ repository.
 
 ## ٢. إعداد اللابتوب (مرة واحدة، حوالي ربع ساعة)
 
@@ -161,7 +163,7 @@ The lead's work also happens in the Claude app, in the `shareh-editors-workflows
 
    > Install Git if it is missing, then clone https://github.com/shareh-ai/shareh-editors-workflows.git into this folder
 
-   ووافق على كل خطوة لما يستأذنك. لو فتح لك صفحة في المتصفح بتطلب تسجيل الدخول على GitHub، سجّل دخول فيها.
+   ووافق على كل خطوة لما يستأذنك. الـ repository متاح للكل، فمش محتاج حساب على GitHub عشان تنزّله.
 3. **افتح فولدر الأدوات.** ابدأ **session جديدة** في تبويب Code واختار الفولدر الجديد `shareh-editors-workflows`. من هنا ورايح استخدم الفولدر ده دايماً.
 4. **شغّل الإعداد.** اكتب `/shareh-setup` ودوس Enter. الإعداد بيعمل الآتي:
    - بينزّل Python و ffmpeg لو مش موجودين. وافق على كل تنزيل لما Claude يستأذنك.
@@ -256,7 +258,7 @@ The lead's work also happens in the Claude app, in the `shareh-editors-workflows
 
 شغل المسؤول برضه بيتم جوه تطبيق Claude، في فولدر `shareh-editors-workflows`.
 
-- **إضافة مونتير:** على GitHub افتح **Settings → Collaborators and teams** بتاعة الـ repository وضيف الحساب بتاعه.
+- **إضافة مونتير:** الـ repository متاح للكل، فأي حد يقدر ينزّله من غير دعوة. ادّي المونتير صلاحية على الدرايف المشترك.
 - **صور ومؤثرات الأسلوب الخاص بالفريق:** دي مش موجودة في الـ repository. من اللابتوب اللي عليه الملفات دي، قول لـ Claude: *"Publish the house-style media to the shared library"*، وهو هيشغّل `pipeline.housemedia publish`. كرّر ده لو الملفات اتغيرت.
 - **أسلوب الفريق:** `/shareh-style` بيتعلّمه من خمس أو ست فيديوهات نهائية الفريق راضي عنها. شغّله تاني لو الأسلوب اتغيّر، وبعدها اطلب من Claude يعمل commit و push، وقول للمونتيرز يشغّلوا `/shareh-update`.
 - **الميديا مش بتتحط على git.** الفيديوهات والصوت والصور والملفات المضغوطة كلها متجاهلة. خلّيها على الدرايف المشترك.
