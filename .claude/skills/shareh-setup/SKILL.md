@@ -16,6 +16,7 @@ Get this laptop ready, once. The editor never opens a terminal: you run every co
    - None found: say you will install Python 3.12, then run `winget install -e --id Python.Python.3.12 --scope user --accept-source-agreements --accept-package-agreements` (on macOS, `brew install python@3.12`). The new Python is not on this session's PATH yet: use `$LOCALAPPDATA/Programs/Python/Python312/python.exe` directly.
    - Create the environment with that Python, `<python> -m venv .venv`, then `PY -m pip install --quiet --disable-pip-version-check -e .`.
    - If winget itself is missing or an install fails, show the editor the one-line error, and tell them to ask the lead. Never ask them to run anything.
+   - **Git**, which `/shareh-update` needs: `git --version`. Missing: run `winget install -e --id Git.Git --accept-source-agreements --accept-package-agreements` (on macOS, `xcode-select --install`). Until the app restarts, use `C:/Program Files/Git/cmd/git.exe` directly.
 2. **Settings.** If `config.json` does not exist, ask the editor, in one message:
    - where the team's shared asset library is (fonts, MOGRTs, LUTs, sound effects)
    - which folder should hold the videos (each video gets its own folder inside it)

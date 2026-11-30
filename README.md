@@ -8,13 +8,9 @@ Everything happens inside the Claude app. You never open PowerShell or a command
 
 ## 1. Before you start
 
-Install these three apps once, with their normal installers:
+All you need is **the Claude desktop app** (claude.ai/download), signed in with your team account, and Premiere Pro, which you already edit in.
 
-- **The Claude desktop app** (claude.ai/download), signed in with your team account.
-- **Git** (git-scm.com). Click Next through the installer; the defaults are fine. The Claude app needs it.
-- **Adobe Premiere Pro.**
-
-Claude installs everything else for you during setup: Python, ffmpeg and the speech model.
+You install nothing else yourself. Claude installs everything it needs, when you ask it to: Git, Python, ffmpeg and the speech model.
 
 You also need:
 
@@ -30,9 +26,9 @@ You also need:
 1. **Choose where the tools go.** In the Claude app, open the **Code** tab and start a new session. When it asks for a folder, choose the folder where you keep your work, for example `D:\Shareh`.
 2. **Ask Claude to get the tools.** Type:
 
-   > Clone https://github.com/shareh-ai/shareh-editors-workflows.git into this folder
+   > Install Git if it is missing, then clone https://github.com/shareh-ai/shareh-editors-workflows.git into this folder
 
-   Allow it when it asks. If a browser window opens asking you to sign in to GitHub, sign in there.
+   Allow each step when it asks. If a browser window opens asking you to sign in to GitHub, sign in there.
 3. **Open the tools' folder.** Start a **new session** in the Code tab and choose the new `shareh-editors-workflows` folder. Always use this folder from now on.
 4. **Run setup.** Type `/shareh-setup` and press Enter. Setup does the following:
    - Installs Python and ffmpeg if they are missing. Allow each install when Claude asks.
@@ -145,13 +141,9 @@ The lead's work also happens in the Claude app, in the `shareh-editors-workflows
 
 ## ١. قبل ما تبدأ
 
-نزّل التلات برامج دول مرة واحدة، بالـ installer العادي بتاعهم:
+كل اللي حضرتك محتاجه هو **تطبيق Claude للكمبيوتر** (claude.ai/download) متسجّل فيه بحساب الفريق، والبريمير اللي حضرتك شغال عليه أصلاً.
 
-- **تطبيق Claude للكمبيوتر** (claude.ai/download)، وسجّل دخول بحساب الفريق.
-- **Git** (git-scm.com). دوس Next لحد آخر الـ installer، الإعدادات الافتراضية تمام. تطبيق Claude محتاجه.
-- **Adobe Premiere Pro.**
-
-أي حاجة تانية Claude هينزّلها لحضرتك وقت الإعداد: Python و ffmpeg وموديل تحويل الكلام لنص.
+مش هتنزّل أي حاجة تانية بنفسك. Claude بينزّل كل اللي محتاجه لما تطلب منه: Git و Python و ffmpeg وموديل تحويل الكلام لنص.
 
 وهتحتاج كمان:
 
@@ -167,9 +159,9 @@ The lead's work also happens in the Claude app, in the `shareh-editors-workflows
 1. **اختار مكان الأدوات.** في تطبيق Claude افتح تبويب **Code** وابدأ session جديدة. لما يسألك على فولدر، اختار الفولدر اللي بتحفظ فيه شغلك، مثلاً `D:\Shareh`.
 2. **اطلب من Claude ينزّل الأدوات.** اكتب:
 
-   > Clone https://github.com/shareh-ai/shareh-editors-workflows.git into this folder
+   > Install Git if it is missing, then clone https://github.com/shareh-ai/shareh-editors-workflows.git into this folder
 
-   ووافق لما يستأذنك. لو فتح لك صفحة في المتصفح بتطلب تسجيل الدخول على GitHub، سجّل دخول فيها.
+   ووافق على كل خطوة لما يستأذنك. لو فتح لك صفحة في المتصفح بتطلب تسجيل الدخول على GitHub، سجّل دخول فيها.
 3. **افتح فولدر الأدوات.** ابدأ **session جديدة** في تبويب Code واختار الفولدر الجديد `shareh-editors-workflows`. من هنا ورايح استخدم الفولدر ده دايماً.
 4. **شغّل الإعداد.** اكتب `/shareh-setup` ودوس Enter. الإعداد بيعمل الآتي:
    - بينزّل Python و ffmpeg لو مش موجودين. وافق على كل تنزيل لما Claude يستأذنك.
