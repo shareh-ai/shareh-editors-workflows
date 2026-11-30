@@ -1,6 +1,6 @@
 # Shareh editors' workflows
 
-Claude Code commands for the Science Street (شارع العلوم) editors. You raw-cut, apply review comments and make reels by talking to Claude in the Claude desktop app. Claude hands back timeline files (XML) that you import into DaVinci Resolve, and for reels, finished vertical MP4s with captions. Resolve needs no plugin.
+Claude Code commands for the Science Street (شارع العلوم) editors. You raw-cut, apply review comments and make reels by talking to Claude in the Claude desktop app. Claude hands back timeline files (XML) that you import into Adobe Premiere Pro, and for reels, finished vertical MP4s with captions. Premiere needs no plugin.
 
 ## 1. Before you start
 
@@ -9,7 +9,7 @@ Install these once:
 - **The Claude desktop app** (claude.ai/download), signed in with your team account.
 - **Python 3.11 or newer** from python.org. In the installer, tick **"Add python.exe to PATH"**.
 - **Git** from git-scm.com. The default options are fine.
-- **DaVinci Resolve.**
+- **Adobe Premiere Pro.**
 
 You also need:
 
@@ -56,9 +56,9 @@ The first video you transcribe downloads the speech model, about 3 GB, so keep 2
 | After sign-off | `/shareh-reels` | The final render, put in `5-final/` | One finished vertical MP4 per reel, in `out/reels/` |
 | Joining finished videos | `/shareh-youtube` | The videos, in order | One timeline with them back to back |
 
-**In Resolve:** File > Import > Timeline, and choose the `.xml` from `out/`.
+**In Premiere:** File > Import, and choose the `.xml` from `out/`. The sequence and its clips appear in the Project panel.
 
-**Working order:** ask Claude for changes first, and do hand work in Resolve last. Each new timeline is built from the previous one Claude wrote, so changes you make by hand in Resolve are not carried into it.
+**Working order:** ask Claude for changes first, and do hand work in Premiere last. Each new timeline is built from the previous one Claude wrote, so changes you make by hand in Premiere are not carried into it.
 
 ### A video's folder
 
@@ -85,7 +85,7 @@ The shared library stays where it is and is not copied in.
 | Finished VFX and 3D shots | Camera switches after the first cut |
 | Sound effects and music, with a volume | Volume changes on existing clips |
 
-The timeline format cannot describe a MOGRT or a look, which is why those are markers. Do the markers by hand in Resolve.
+The timeline format cannot describe a MOGRT or a look, which is why those are markers. Do the markers by hand in Premiere: place the MOGRT from the Essential Graphics panel and fill its text, and apply the look with Lumetri Color.
 
 ### Every result is compared with the references
 
@@ -95,7 +95,7 @@ Each command that changes a video ends with a review against the team's referenc
 
 On your first video, check the following and tell the lead about anything that is off, with the video's folder:
 
-1. Each timeline imports into Resolve without an error.
+1. Each timeline imports into Premiere without an error dialog.
 2. Cuts are where the report says, and picture and sound stay in sync after them.
 3. The first cut uses every camera, each in sync with the sound.
 4. Images, shots and sounds link to their files (no "media offline"), and images fill the frame.

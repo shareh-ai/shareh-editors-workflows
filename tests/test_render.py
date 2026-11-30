@@ -46,7 +46,7 @@ def test_a_board_state_is_the_house_board_with_its_picture_and_text(tmp_path):
     out = render.render_board({"pictures": [{"asset_id": "wedge", "x": 0.5, "y": 0.45, "w": 0.1}],
                                "lines": [{"from": [0.55, 0.3], "to": [0.65, 0.3]}],
                                "texts": [{"style": "label", "text": LABEL, "x": 0.66, "y": 0.3, "anchor": "left"}]},
-                              tmp_path / "board.png", resolve=lambda asset_id: shape)
+                              tmp_path / "board.png", find_asset=lambda asset_id: shape)
     p = picture(out)
     assert p[..., 3].min() == 1                                   # a board is opaque: it replaces the presenter
     assert p[486, 960, 0] > 0.9 and p[486, 960, 1] < 0.1          # the picture at its place
@@ -93,7 +93,7 @@ def test_a_round_draws_its_boards_and_titles_and_places_them(tmp_path):
               if "drawn" in (f.findtext("pathurl") or "")]
     names = sorted(p.replace("\\", "/").split("/")[-1] for p in placed)
     # A board moves in and holds, then leaves on a cut; a banner moves in, holds and moves out. No name has
-    # a digit, so Resolve reads stills as stills.
+    # a digit, so stills are read as stills.
     assert names == ["board g-one-two in.mov", "board g-one-two.png",
                      "title g-one-three in.mov", "title g-one-three out.mov", "title g-one-three.png"]
     assert (tmp_path / "round" / "drawn" / "board g-one-two.png").is_file()

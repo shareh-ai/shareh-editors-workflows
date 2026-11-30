@@ -4,7 +4,7 @@ The finished videos are graded (deeper blue set, richer colour, more contrast); 
 flat. This measures the presenter's frames in the finished videos, then solves a small colour transform
 that moves a camera file's exposure, contrast, white balance and saturation into the same range, and
 writes it as a .cube LUT, one per camera file, named after it (`C0421_1.mp4` gets `C0421_1.cube`).
-The editor applies each LUT to that camera's clips in Resolve; the preview can show them too. Nothing is matched shot by shot: one transform per camera, changed as little as it needs to be.
+The editor applies each LUT to that camera's clips in Premiere (Lumetri Color > Input LUT); the preview can show them too. Nothing is matched shot by shot: one transform per camera, changed as little as it needs to be.
 
     python -m pipeline.grade measure <out.json> <finished video> [...] [--like <raw camera file>]
     python -m pipeline.grade match <grade.json> <out folder> <camera file> [...] [--strength 1.0] [--white-balance]
@@ -153,7 +153,7 @@ def solve(frames: list[np.ndarray], house: dict, strength: float = 1.0, rounds: 
 
 
 def write_cube(path: Path, p: dict, size: int = 33, title: str = "house look") -> Path:
-    """A 3D LUT in the .cube format Resolve reads: red changes fastest, then green, then blue."""
+    """A 3D LUT in the .cube format Premiere's Lumetri reads: red changes fastest, then green, then blue."""
     grid = np.linspace(0, 1, size)
     b, g, r = np.meshgrid(grid, grid, grid, indexing="ij")
     out = apply(np.stack([r, g, b], -1).reshape(-1, 3), p)

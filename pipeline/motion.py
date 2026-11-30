@@ -53,10 +53,10 @@ def _sprites(layers: list[dict]) -> list[Sprite]:
     return [Sprite(layer["key"], layer["rgba"], layer["left"], layer["top"], layer["meta"]) for layer in layers]
 
 
-def board_sprites(spec: dict, resolve) -> list[Sprite]:
+def board_sprites(spec: dict, find_asset) -> list[Sprite]:
     """Every element of a board state as its own layer, keyed so the same element can be followed
     from one state to the next."""
-    return _sprites(render.board_layers(spec, resolve))
+    return _sprites(render.board_layers(spec, find_asset))
 
 
 def title_sprites(spec: dict) -> list[Sprite]:
@@ -345,7 +345,7 @@ def timings(kind: str, spec: dict, before: dict | None, continues: bool) -> tupl
     return MORPH_IN_S, (0.0 if continues else MORPH_OUT_S)
 
 
-def pieces(kind: str, spec: dict, resolve, frames: int, fps: float, size: tuple[int, int], folder: Path,
+def pieces(kind: str, spec: dict, find_asset, frames: int, fps: float, size: tuple[int, int], folder: Path,
            name: str, before: dict | None, continues: bool) -> list[tuple[Path, int, int]]:
     """The pieces for one drawn step: [(file, first frame, length in frames)], relative to the step's start.
 
@@ -353,7 +353,7 @@ def pieces(kind: str, spec: dict, resolve, frames: int, fps: float, size: tuple[
     continues: the next step continues this one, so this one does not leave."""
     folder = Path(folder)
     if kind == "board":
-        now = board_sprites(spec, resolve)
+        now = board_sprites(spec, find_asset)
         still = board_frame(now)
     else:
         now = title_sprites(spec)
@@ -368,7 +368,7 @@ def pieces(kind: str, spec: dict, resolve, frames: int, fps: float, size: tuple[
         if n_in + n_out >= frames:
             n_out = max(0, frames - n_in - 1) if n_out else 0
 
-    previous = board_sprites(before, resolve) if (kind == "board" and before is not None) else None
+    previous = board_sprites(before, find_asset) if (kind == "board" and before is not None) else None
     previous_keys = {s.key for s in title_sprites(before)} if (kind != "board" and before) else set()
 
     def entrance():

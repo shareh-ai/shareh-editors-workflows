@@ -51,7 +51,7 @@ Used by `/shareh-comments` and `/shareh-polish`. A round takes the newest timeli
 In this order, briefly:
 
 1. The summary line from `<video>/out/round-N-report.md`.
-2. The preview, `<video>/out/round-N-preview.mp4`, to watch first. The new timeline, `<video>/out/round-N.xml`, and how to open it: in DaVinci Resolve, a new project (or the old clips deleted from the Media Pool), File > Import > Timeline with "Automatically import source clips into media pool" ticked; in Premiere, File > Import.
+2. The preview, `<video>/out/round-N-preview.mp4`, to watch first. The new timeline, `<video>/out/round-N.xml`, and how to open it: in Premiere, File > Import.
 3. What is in the timeline: the cuts, the board states and on-screen text drawn in the house style (the shareh-house-style skill) with their motion as short clips with transparency (a board comes in behind the brush stroke and leaves on a cut; banners morph in and out; tags unfurl and roll up), B-roll, and the soft whooshes and pops on their own audio tracks (the editor's choice: the finished videos could not confirm them, so they are kept quiet and few). Looks and volume changes are markers. The music bed, if one was laid, on the bottom audio track at its level under the voice (the file is in `<job>/music/`). Say which house assets are still placeholders (the board plate, the sound effects, the font) and what is missing (music, shots that do not exist).
 4. The "Left for you" items as a short list.
 5. The review against the reference finished videos, `<video>/out/round-N-reference-review.md`: every line under "Where we differ", and the reviewer's "Against the reference" lines.

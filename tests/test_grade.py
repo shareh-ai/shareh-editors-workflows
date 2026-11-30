@@ -51,7 +51,7 @@ def test_a_camera_already_in_the_house_look_is_left_almost_alone():
     assert abs(params["g"] - 1) < 0.1 and abs(params["k"] - 1) < 0.15 and abs(params["s"] - 1) < 0.15
 
 
-def test_the_cube_is_what_ffmpeg_and_resolve_read(tmp_path):
+def test_the_cube_is_what_ffmpeg_and_premiere_read(tmp_path):
     p = dict(grade.IDENTITY, s=1.5, k=1.2)
     cube = grade.write_cube(tmp_path / "look.cube", p, size=9)
     lines = cube.read_text().splitlines()

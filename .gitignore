@@ -25,8 +25,6 @@ test-run/
 *.png
 *.psd
 *.zip
-*.drp
-*.drt
 
 # Copies for other coding tools, not used by the Claude app
 .agents/

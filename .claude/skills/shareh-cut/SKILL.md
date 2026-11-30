@@ -1,11 +1,11 @@
 ---
 name: shareh-cut
-description: Start a new video and make its first cut. Creates the video's folders, waits for the editor to fill them, then removes pauses and abandoned takes, uses every camera angle (the centred shot as the main one, the wide shot and the side angles in turn), and hands back a timeline file for DaVinci Resolve or Premiere. Use when an editor has raw footage, says "new video" or "first cut", or runs /shareh-cut.
+description: Start a new video and make its first cut. Creates the video's folders, waits for the editor to fill them, then removes pauses and abandoned takes, uses every camera angle (the centred shot as the main one, the wide shot and the side angles in turn), and hands back a timeline file for Premiere. Use when an editor has raw footage, says "new video" or "first cut", or runs /shareh-cut.
 ---
 
 # Shareh cut: a new video and its first cut
 
-The result is `out/first-cut.xml`, a timeline the editor imports in DaVinci Resolve or Premiere. No video is rendered.
+The result is `out/first-cut.xml`, a timeline the editor imports in Premiere. No video is rendered.
 
 It is made like the team's own first cuts (the `shareh-house-style` skill, "The first cut", measured on ten of them): the talk cut tight from the first word of the greeting to the end of the sign-off, every pause cut to a breath of about 0.1 s, every repeated or broken-off take out. One difference, by the editor's choice (2026-11-28): the team's first cuts stay on one camera, but ours uses every camera, the way the finished videos do. No graphics, music or grade: those come with the review. Read that section before the first cut of a session.
 
@@ -99,7 +99,7 @@ Read it. Where it says we differ, look for the cause before telling the editor: 
 Read `<video>/out/first-cut-report.md` and say, briefly:
 
 1. The length before and after, how many pieces, and the report's "Picture:" line: which camera the cut shows and which file is which of the other framings.
-2. The file: `<video>/out/first-cut.xml`, and the report's "Sound:" line saying which tracks carry what. In Premiere: File > Import. In DaVinci Resolve: set the project's frame rate and resolution to the footage first, then File > Import > Timeline, with "Automatically import source clips into media pool" ticked. The camera is on V1. With a sound recorder its sound is on A1 and the camera's own sound below it, switched off; otherwise the first camera's sound is on A1 and A2. Before exporting for review: fade the picture to black over the last half second, and raise the dialogue so it peaks near 0 dBFS, as the team's first cuts do (they sit at -11 to -15 LUFS; ours keeps the recorder's level).
+2. The file: `<video>/out/first-cut.xml`, and the report's "Sound:" line saying which tracks carry what. In Premiere: File > Import, and choose the file; the sequence and its clips appear in the Project panel. The camera is on V1. With a sound recorder its sound is on A1 and the camera's own sound below it, switched off; otherwise the first camera's sound is on A1 and A2. Before exporting for review: fade the picture to black over the last half second, and raise the dialogue so it peaks near 0 dBFS, as the team's first cuts do (they sit at -11 to -15 LUFS; ours keeps the recorder's level).
 3. The takes that were removed, as a short list, so they can check none was wanted, and the ones the agent was unsure of.
 4. Anything under "Worth a look", including any voice the transcript missed that was kept.
 5. The review against the reference first cut, `<video>/out/first-cut-reference-review.md`: every line under "Where we differ", and for the same recording, the stretches and passages one cut kept and the other did not, each with its time in our cut. Say what you already fixed.
@@ -111,7 +111,7 @@ Say this the first time an editor uses it:
 
 - Sound comes from the sound recorder's file when `1-raw/` has one, lined up by its sound; otherwise from the first camera file. Where the recorder was not running, the camera's sound fills in and the report says so.
 - Silences are cut to a short breath, measured from the sound. Every cut, including where a take was removed, starts and ends on the sound with 0.05 s to spare, so two sentences meet about 0.1 s apart, as in the team's cuts.
-- Every file in the timeline states its whole length, so Resolve does not freeze the picture of a file used more than once.
+- Every file in the timeline states its whole length, so a file used more than once never shows a frozen picture.
 - Every camera is used: the centred medium shot as the main camera, the wide shot on the greeting, then a cutaway to another angle about every 12 s. It does not know who is on screen or what looks best; the editor can move any switch. `--one-camera` keeps the centred shot throughout.
 - Nothing is titled or scored; that comes with the comments. Nothing is graded either: the team grades in one click in their editor.
 - The end runs 0.7 s past the last word; the fade to black and the level of the dialogue are the editor's, at export.

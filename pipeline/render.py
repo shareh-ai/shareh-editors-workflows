@@ -1,6 +1,6 @@
 """Pictures the round builds itself, in the house style: board states and on-screen text.
 
-A Resolve timeline cannot carry a motion graphics template, and the team's board is a picture
+A timeline file cannot carry a filled-in motion graphics template, and the team's board is a picture
 built up element by element. So the round draws each board state, and each banner or tag, as a
 finished 1920x1080 picture: a board state is opaque and replaces the presenter; a banner or tag is
 transparent everywhere but the text, and goes over the presenter or over full-screen B-roll. See the
@@ -688,7 +688,7 @@ def _cropped(layer: np.ndarray) -> tuple[np.ndarray, int, int]:
     return layer[ys.min():ys.max() + 1, xs.min():xs.max() + 1].copy(), int(xs.min()), int(ys.min())
 
 
-def board_layers(spec: dict, resolve=lambda asset_id: asset_id) -> list[dict]:
+def board_layers(spec: dict, find_asset=lambda asset_id: asset_id) -> list[dict]:
     """Every element of a board state as its own layer: {key, rgba, left, top, meta}. Keys follow an
     element from one state to the next; meta says how a new one arrives (see pipeline.motion)."""
     spec = expand_layout(spec)
@@ -707,7 +707,7 @@ def board_layers(spec: dict, resolve=lambda asset_id: asset_id) -> list[dict]:
         add(("beam",), rgba, left, top, fade=True)
     seen: dict = {}
     for item in spec.get("pictures", []):
-        path = item.get("path") or resolve(item["asset_id"])
+        path = item.get("path") or find_asset(item["asset_id"])
         picture = picture_at_width(path, max(8, round(item.get("w", 0.15) * W))).copy()
         if item.get("tint") in COLOURS:                         # a highlight: the part glows in that colour
             colour = np.array(COLOURS[item["tint"]], np.float32) / 255
@@ -798,7 +798,7 @@ def render_title(spec: dict, out: Path) -> Path:
     return write_picture(canvas, out)
 
 
-def render_board(spec: dict, out: Path, resolve=lambda asset_id: asset_id) -> Path:
+def render_board(spec: dict, out: Path, find_asset=lambda asset_id: asset_id) -> Path:
     """A board state: the plate, then pictures, lines, strokes and text, in that order.
 
     spec: {"pictures": [{"asset_id": ..., "x": .., "y": .., "w": .., "tint"?: "green", "dim"?: 0.0..1}],
@@ -809,9 +809,9 @@ def render_board(spec: dict, out: Path, resolve=lambda asset_id: asset_id) -> Pa
            "beam"?: {"from": [x, y], "to": [x, y]}}
     or a text board: {"layout": "tree|definition|list", ...} (see expand_layout and docs/plan-format.md).
     A picture may carry "frame": "white" for a rounded frame around it (the map board).
-    `resolve` turns an asset id into a file path."""
+    `find_asset` turns an asset id into a file path."""
     canvas = plate().copy()
-    for layer in board_layers(spec, resolve):
+    for layer in board_layers(spec, find_asset):
         paste(canvas, layer["rgba"], round(layer["left"]), round(layer["top"]))
     canvas[..., 3] = 1.0
     return write_picture(canvas, out)

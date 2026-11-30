@@ -321,11 +321,8 @@ def add_scale(item: ET.Element, percent: float) -> None:
 
 
 def _scale_to_fit(item: ET.Element, size: tuple[int, int], frame: tuple[int, int]) -> None:
-    """Fit a picture to the frame. One with the frame's own shape gets no scale at all: DaVinci Resolve
-    already fits every clip to the timeline, and a scale written here would shrink it a second time
-    (a 1920x1080 board in a 1280x720 timeline showed at two thirds of the screen)."""
-    if size[0] * frame[1] and abs(size[0] / size[1] - frame[0] / frame[1]) < 0.01:
-        return
+    """Fit a picture to the frame. Premiere places a clip at its own size, so a picture of another size
+    than the sequence gets the scale that fits it (a 1920x1080 board in a 1280x720 sequence at 66.67 %)."""
     add_scale(item, scale_percent(size, frame))
 
 
@@ -336,7 +333,7 @@ DIGIT_WORDS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "e
 def still_name(name: str) -> str:
     """A still's file name with no digits in it.
 
-    DaVinci Resolve reads a still whose name holds a number as one frame of a numbered image
+    Editing software can read a still whose name holds a number as one frame of a numbered image
     sequence ("plate_2K.png" as frame 2 of "plate_#K.png"), asks for frames that do not exist,
     and shows the picture as missing. A short number becomes words ("2" -> "two", "12" -> "one-two");
     a longer one (a date) or a word mixing letters and digits ("7f06b119", "2K") is a tag and is dropped."""
@@ -404,7 +401,7 @@ def _place_drawn(sequence, video, step, links, fps, probe, files, counter, probe
     before, continues = links.get(entry, (None, False))
     params = step.get("params") or {}
     paths = {p.get("asset_id"): p.get("path") for p in render.expand_layout(params).get("pictures", [])}
-    def resolve(asset_id):
+    def find_asset(asset_id):
         if not paths.get(asset_id):
             raise ValueError(f"board picture {asset_id} has no file")
         return paths[asset_id]
@@ -413,7 +410,7 @@ def _place_drawn(sequence, video, step, links, fps, probe, files, counter, probe
                       if p.get("path")})
     frame = _frame_size(sequence) or (1920, 1080)
     first, last = round(step["start_s"] * fps), round(step["end_s"] * fps)
-    made = motion.pieces(step.get("kind", "board"), params, resolve, last - first, fps, frame, folder,
+    made = motion.pieces(step.get("kind", "board"), params, find_asset, last - first, fps, frame, folder,
                          f"{step.get('kind', 'drawn')} {_spelled(entry)}", before, continues)
     notes = []
     for path, offset, length in made:
@@ -434,12 +431,12 @@ def draw_step(step: dict, folder: Path) -> Path:
     params = step.get("params") or {}
     if step.get("kind") == "board":
         paths = {p.get("asset_id"): p.get("path") for p in render.expand_layout(params).get("pictures", [])}
-        def resolve(asset_id):
+        def find_asset(asset_id):
             path = paths.get(asset_id)
             if not path:
                 raise ValueError(f"board picture {asset_id} has no file")
             return path
-        return render.render_board(params, out, resolve)
+        return render.render_board(params, out, find_asset)
     return render.render_title(params, out)
 
 
@@ -567,7 +564,7 @@ def _cover_flashes(sequence: ET.Element, fps: float, probe) -> None:
 
 
 def _settle_lengths(sequence: ET.Element) -> None:
-    """Make every file's stated length cover every clip that uses it. Resolve takes a file's length
+    """Make every file's stated length cover every clip that uses it. An editor may take a file's length
     from the timeline: a file placed twice, the second time further in, would otherwise freeze there."""
     described = {f.get("id"): f for f in sequence.iter("file") if f.find("pathurl") is not None}
     longest: dict[str, int] = {}

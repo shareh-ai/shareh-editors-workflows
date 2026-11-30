@@ -22,7 +22,7 @@ def write_sequence(xml_out: Path, name: str, fps: float, width: int, height: int
                    video: list[dict], audio: list[dict], spare_audio: list[dict] | None = None) -> None:
     """video: [{path, start_s, end_s, source_in_s, media_s?, size?: (w, h), scale?: percent}]
     audio: [{path, start_s, end_s, source_in_s, media_s?, channels}]
-    media_s is the whole file's length. Give it: editors such as Resolve need it.
+    media_s is the whole file's length. Give it, so the editing software knows the whole file.
     spare_audio: more sound in the same form, on its own tracks below, switched off. The editor
     can turn it on, for example the camera's sound kept under a separate recorder's.
 
@@ -54,10 +54,17 @@ def write_sequence(xml_out: Path, name: str, fps: float, width: int, height: int
     rate(characteristics)
     ET.SubElement(characteristics, "width").text = str(width)
     ET.SubElement(characteristics, "height").text = str(height)
+    # As Premiere writes them: square pixels, no fields, 48 kHz sound. Without them it may guess.
+    ET.SubElement(characteristics, "anamorphic").text = "FALSE"
+    ET.SubElement(characteristics, "pixelaspectratio").text = "square"
+    ET.SubElement(characteristics, "fielddominance").text = "none"
     audio_section = ET.SubElement(media, "audio")
+    sound = ET.SubElement(ET.SubElement(audio_section, "format"), "samplecharacteristics")
+    ET.SubElement(sound, "depth").text = "16"
+    ET.SubElement(sound, "samplerate").text = "48000"
 
     channels_of = {c["path"]: c.get("channels", 2) for c in audio + spare_audio}
-    # How long each file is. Resolve takes a file's length from the timeline, so without it a file
+    # How long each file is. An editor may take a file's length from the timeline, so without it a file
     # seems to end where its first clip ends, and every later clip from it shows a frozen frame.
     length_of: dict[str, int] = {}
     for spec in video + audio + spare_audio:

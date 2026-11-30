@@ -120,7 +120,7 @@ def test_with_the_sound_measured_every_silence_is_cut_to_a_breath_and_skipped_vo
 
 
 def test_every_file_in_the_first_cut_states_its_whole_length(made):
-    # Resolve showed frozen pictures when a file's length was taken from its first clip.
+    # Frozen pictures showed when a file's length was taken from its first clip.
     root, _ = made
     zoom = root / "1-raw" / "zoom.wav"
     zoom.write_bytes(b"")
@@ -224,7 +224,7 @@ def test_a_round_builds_on_the_first_cut_and_the_next_round_builds_on_that(made)
 
     round_1 = xmeml.read_timeline(root / "out" / "round-1.xml")
     assert [t["id"] for t in round_1["tracks"]] == ["V1", "V2", "A1", "A2"]
-    assert round_1["tracks"][1]["clips"][0]["source_path"].endswith("stills/board zero-one.png")   # Resolve-safe name
+    assert round_1["tracks"][1]["clips"][0]["source_path"].endswith("stills/board zero-one.png")   # digit-free name
     markers = ET.parse(root / "out" / "round-1.xml").getroot().findall("sequence/marker")
     assert [m.findtext("name") for m in markers] == ["MOGRT: lower third"]
     assert "2 comments: 1 done, 0 to check, 1 left for you" in (root / "out" / "round-1-report.md").read_text(encoding="utf-8")
@@ -235,7 +235,7 @@ def test_a_round_builds_on_the_first_cut_and_the_next_round_builds_on_that(made)
     round_2 = xmeml.read_timeline(root / "out" / "round-2.xml")
     assert round_2["duration_s"] == pytest.approx(3.75, abs=0.1)
     assert round_2["name"].count("- Claude") == 1                        # not "- Claude - Claude"
-    assert round_2["tracks"][1]["clips"][0]["source_path"].endswith("stills/board zero-one.png")   # Resolve-safe name   # round 1's work is still there
+    assert round_2["tracks"][1]["clips"][0]["source_path"].endswith("stills/board zero-one.png")   # digit-free name   # round 1's work is still there
     assert len(ET.parse(root / "out" / "round-2.xml").getroot().findall("sequence/marker")) == 1
     assert video.status(root) == {"name": "فيزياء 07", "stage": "round 2 done", "raw": ["cam A.mp4", "cam B.mp4"],
                                   "rounds": 2, "latest": "round-2.xml", "final": []}

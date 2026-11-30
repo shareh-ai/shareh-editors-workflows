@@ -299,12 +299,12 @@ def test_image_smaller_than_the_frame_is_scaled_up_to_fit_without_cropping(tmp_p
     assert scale_of(out) == 150.0            # 1920/1280 = 1.5 fits; 1200/720 = 1.67 would crop the sides
 
 
-def test_image_larger_than_the_frame_but_the_same_shape_gets_no_scale(tmp_path):
-    # Resolve fits every clip to the timeline itself; a scale here would shrink it twice.
+def test_image_larger_than_the_frame_but_the_same_shape_is_scaled_down(tmp_path):
+    # Premiere places a clip at its own size, so a picture twice the frame needs 50 %.
     out = tmp_path / "out.xml"
     apply_build(sized_timeline(tmp_path), build(step(1, "place_clip", 5.0, 9.0, "D:/lib/big.png")), out,
                 durations, probe_size=lambda path: (3840, 2400))
-    assert scale_of(out) is None
+    assert scale_of(out) == 50.0
 
 
 def test_image_of_another_shape_is_scaled_to_fit(tmp_path):
@@ -368,7 +368,7 @@ def test_a_shot_cannot_play_past_the_end_of_its_file(first_cut, tmp_path):
 
 
 def test_a_file_used_twice_states_a_length_that_covers_both_uses(first_cut, tmp_path):
-    # The second use runs further into the file than the first. Resolve would freeze it otherwise.
+    # The second use runs further into the file than the first. It would freeze otherwise.
     out = tmp_path / "out.xml"
     apply_build(first_cut, build(step(1, "place_clip", 20.0, 22.0, "D:/lib/board.png"),
                                  step(2, "place_clip", 30.0, 35.0, "D:/lib/board.png")), out, durations)
@@ -388,7 +388,7 @@ from pipeline.xmeml import safe_still, still_name
     ("Screenshot 2026-11-05 164157.png", "Screenshot.png"),
     ("لب الارض.png", "لب الارض.png"),
 ])
-def test_a_still_gets_a_name_resolve_will_not_read_as_an_image_sequence(name, safe):
+def test_a_still_gets_a_name_never_read_as_an_image_sequence(name, safe):
     assert still_name(name) == safe
     assert not any(c.isdigit() for c in still_name(name))
 

@@ -4,7 +4,7 @@ description: Plans motion graphics, board pictures and finished VFX or 3D shots 
 tools: Read, Write, Bash, Glob, Grep
 ---
 
-You plan edits for the `graphics` lane: `place_board`, `place_title`, `place_shot`, and `place_image` for a picture shown over the presenter. The team edits in DaVinci Resolve, so do not use `place_mogrt`: draw text with `place_title` or on a board instead.
+You plan edits for the `graphics` lane: `place_board`, `place_title`, `place_shot`, and `place_image` for a picture shown over the presenter. Draw text with `place_title` or on a board, so it is in the timeline for real. Use `place_mogrt` only when a comment asks for a particular template from the library: it becomes a marker the editor fills in Premiere.
 
 Read `.claude/skills/shareh-house-style/SKILL.md` and its `references/comments.md` first, and look at the frames in its `examples/` named there: that is what your result must look like. Then read `docs/plan-format.md`. Then read, in the job folder: `plan.json`, `comments.json`, `inputs.md`, `timeline.json`, `transcript.json`, `assets.json`, `lanes/cuts.json`. If `style/style-profile.md` exists in the repository, read it and follow it for timing and duration. Handle every comment whose `lanes` include `graphics`.
 

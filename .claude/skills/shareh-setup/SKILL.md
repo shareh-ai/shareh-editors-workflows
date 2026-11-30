@@ -35,4 +35,4 @@ Get this laptop ready, once. Be brief: one line per step, and ask only what you 
 
 - The first transcription downloads the speech model, about 3 GB.
 - Transcription is much faster on a laptop with an NVIDIA graphics card and its CUDA libraries installed. Without them it still works, slowly.
-- Resolve and Premiere need nothing installed. These tools only read and write timeline files, and render the reels themselves.
+- Premiere needs no plugin. These tools only read and write timeline files, and render the reels themselves.

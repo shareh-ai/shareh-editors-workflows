@@ -50,8 +50,8 @@ def test_write_sequence_describes_each_file_once(tmp_path):
     assert len(read_timeline(out)["tracks"]) == 2          # mono: one audio track
 
 
-def test_every_clip_states_the_whole_file_length_so_resolve_does_not_freeze(tmp_path):
-    # Resolve takes a file's length from the timeline. If the first clip of a file ends at 10 s and
+def test_every_clip_states_the_whole_file_length_so_no_picture_freezes(tmp_path):
+    # An editor may take a file's length from the timeline. If the first clip of a file ends at 10 s and
     # says so, a later clip from 30 s in shows a frozen frame.
     out = tmp_path / "seq.xml"
     write_sequence(out, "Test", 25.0, 1920, 1080,
@@ -122,3 +122,15 @@ def test_a_reel_pick_is_moved_onto_the_words_so_none_is_cut():
     assert snap(words, 10.8, 12.5) == (10.5, 12.85)       # starts inside "b", ends inside "c"
     assert snap(words, 11.5, 13.0) == (11.85, 13.7)       # a gap before "c": a short lead, a breath after "d"
     assert snap([], 3.0, 9.0) == (3.0, 9.0)
+
+
+def test_the_sequence_states_square_pixels_no_fields_and_48k_sound_as_premiere_writes_them(tmp_path):
+    out = tmp_path / "seq.xml"
+    write_sequence(out, "Test", 25.0, 1920, 1080,
+                   [{"path": "D:/v/a.mp4", "start_s": 0.0, "end_s": 2.0, "source_in_s": 0.0}],
+                   [{"path": "D:/v/a.mp4", "start_s": 0.0, "end_s": 2.0, "source_in_s": 0.0}])
+    seq = ET.parse(out).getroot().find("sequence")
+    video = seq.find("media/video/format/samplecharacteristics")
+    assert video.findtext("pixelaspectratio") == "square" and video.findtext("fielddominance") == "none"
+    assert seq.findtext("media/audio/format/samplecharacteristics/samplerate") == "48000"
+    assert len(read_timeline(out)["tracks"]) == 3            # one picture track, two sound tracks

@@ -7,7 +7,7 @@ in the timeline) is left out; effects are mixed under the voice.
     python -m pipeline.preview <timeline.xml> <out.mp4> [--from S] [--to S] [--lut house-look.cube]
 
 With --lut, the cameras (the first video track) are shown through a look, as the editor will see them
-once it is applied in Resolve; graphics are not. --lut is one .cube for every camera, or a folder of
+once it is applied in Premiere; graphics are not. --lut is one .cube for every camera, or a folder of
 them named after each camera file (`C0421_1.cube` for `C0421_1.mp4`, as `pipeline.grade match` writes). A clip's own volume in the timeline (Audio
 Levels) is played as set; a clip without one plays at full level on the voice track and quieter on
 the others.
